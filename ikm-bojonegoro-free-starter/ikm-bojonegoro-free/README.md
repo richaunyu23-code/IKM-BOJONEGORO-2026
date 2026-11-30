@@ -11,7 +11,7 @@ Starter frontend JavaScript untuk demo Survei IKM, login, desain survei sederhan
 1. Buat project di https://supabase.com
 2. Buka SQL Editor dan jalankan isi `schema.sql`.
 3. Untuk database yang sudah ada atau target sekitar 400–600 jawaban, jalankan `performance_indexes.sql` di SQL Editor. Skrip ini aman dijalankan berulang dan tidak mengubah atau menghapus data.
-4. Untuk project yang sudah ada, jalankan `photo_size_limit.sql` di SQL Editor agar bucket dokumentasi membatasi unggahan baru maksimal 1 MB per foto. Foto lama tidak dihapus.
+4. Untuk project yang sudah ada, jalankan `photo_size_limit.sql` di SQL Editor agar bucket dokumentasi membatasi unggahan baru maksimal 1 MB per foto. Foto lama tidak dihapus. Jalankan juga `respondent_details.sql` di SQL Editor sebelum memakai frontend terbaru; data lama tetap tersimpan dan data baru wajib mengisi nama serta alamat.
 5. Authentication > Users: buat akun admin pertama.
 6. Jalankan SQL berikut dengan UUID user admin yang dibuat:
    `insert into public.profiles (id,display_name,role) values ('UUID-USER-ADMIN','Admin IKM','admin');`
