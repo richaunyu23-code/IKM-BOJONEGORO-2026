@@ -73,9 +73,9 @@ with check (exists(select 1 from public.survey_responses r where r.id=survey_res
 create policy "documentation read own response or admin" on public.survey_documentations for select
 using (exists(select 1 from public.survey_responses r where r.id=survey_response_id and r.surveyor_id=auth.uid()) or public.is_admin());
 
--- Storage bucket private. Max 8 MB per file; images only.
+-- Storage bucket private. Max 1 MB per file; images only.
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
-values ('ikm-documentation','ikm-documentation',false,8388608,array['image/jpeg','image/png','image/webp'])
+values ('ikm-documentation','ikm-documentation',false,1048576,array['image/jpeg','image/png','image/webp'])
 on conflict (id) do nothing;
 
 create policy "surveyor upload own documentation" on storage.objects for insert

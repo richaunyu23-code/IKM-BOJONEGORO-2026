@@ -30,13 +30,18 @@
         <button id="set-password-btn" type="button" class="secondary">Simpan password</button>
       </details>
       <div id="admin-tools" class="hidden">
-        <section class="invite-panel" aria-labelledby="invite-heading">
-          <h2 id="invite-heading">Undang surveyor</h2>
-          <p class="muted">Masukkan maksimal 15 email, satu alamat per baris. Setiap orang akan menerima email undangan untuk mengatur akses akun.</p>
-          <label for="surveyor-emails">Email surveyor</label>
-          <textarea id="surveyor-emails" rows="8" maxlength="5000" placeholder="surveyor1@example.com&#10;surveyor2@example.com"></textarea>
-          <div class="toolbar"><span id="invite-count" class="muted">0 dari 15 email</span><button id="invite-surveyors-btn" type="button">Kirim undangan</button></div>
-          <div id="invite-results" aria-live="polite"></div>
+        <section class="registration-panel" aria-labelledby="registration-heading">
+          <h2 id="registration-heading">Daftarkan surveyor</h2>
+          <p class="muted">Buat akun langsung tanpa email undangan. Tetapkan password awal dan sampaikan kepada surveyor melalui jalur terpisah. Surveyor dapat mengganti password setelah login. Jika email sudah memiliki akun aktif, password lama tidak diubah.</p>
+          <form id="surveyor-registration-form">
+            <label for="surveyor-name">Nama surveyor</label>
+            <input id="surveyor-name" type="text" maxlength="100" autocomplete="name" required>
+            <label for="surveyor-email">Email surveyor</label>
+            <input id="surveyor-email" type="email" maxlength="254" autocomplete="email" required>
+            <label for="surveyor-password">Password awal</label>
+            <input id="surveyor-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+            <div class="toolbar"><span class="muted">Minimal 8 karakter</span><button id="register-surveyor-btn" type="submit">Daftarkan akun</button></div>
+          </form>
         </section>
         <section id="admin-dashboard" class="dashboard" aria-labelledby="dashboard-heading">
           <div class="toolbar dashboard-toolbar">
@@ -163,12 +168,13 @@
         <h2 id="form-title"></h2><p id="form-description"></p>
         <form id="survey-form"></form>
         <div class="toolbar">
-          <button id="photo-btn" type="button" class="secondary">📷 Dokumentasi</button>
+          <button id="photo-btn" type="button" class="secondary">📷 Dokumentasi foto</button>
           <button id="gps-btn" type="button" class="secondary">📍 Lokasi GPS</button>
           <button id="map-btn" type="button" class="secondary">🗺 Buka Peta</button>
           <button id="submit-survey-btn" type="button">Kirim Survei</button>
         </div>
         <input id="photo-input" type="file" accept="image/*" capture="environment" multiple class="hidden">
+        <p class="muted">Foto otomatis dikompres menjadi JPEG maksimal 1 MB per foto (foto asal maksimal 25 MB).</p>
         <div id="photo-preview"></div>
         <p id="location-status" class="muted">Lokasi belum direkam.</p>
       </div>

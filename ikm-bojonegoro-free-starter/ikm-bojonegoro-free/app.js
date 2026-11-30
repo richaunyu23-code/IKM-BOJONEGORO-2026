@@ -9,8 +9,11 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 
 const $ = (id) => document.getElementById(id);
 let currentUser = null, currentProfile = null, activeSurvey = null;
-let capturedLocation = null, uploadedPhotos = [];
+let capturedLocation = null, uploadedPhotos = [], photoPreviewUrls = [];
 let adminSurveys = [], dashboardResponses = [], dashboardProfiles = [];
+const MAX_PHOTO_BYTES = 1024 * 1024;
+const MAX_PHOTO_SOURCE_BYTES = 25 * 1024 * 1024;
+const MAX_PHOTO_DIMENSION = 1600;
 const IKM_ELEMENTS = [
   {id:"persyaratan",name:"Persyaratan pelayanan",question:"Kesesuaian persyaratan pelayanan dengan jenis pelayanannya"},
   {id:"prosedur",name:"Sistem, mekanisme, dan prosedur",question:"Kemudahan prosedur pelayanan"},
@@ -32,6 +35,51 @@ const IKM_RATINGS = [
 function message(text, error=false){ $("message").textContent=text; $("message").style.color=error?"#b42318":"#174d8c"; }
 function show(el, yes=true){ el.classList.toggle("hidden", !yes); }
 function safeText(value){ return String(value ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function clearPhotoPreview(){
+  photoPreviewUrls.forEach(url=>URL.revokeObjectURL(url));
+  photoPreviewUrls=[];
+  $("photo-preview").replaceChildren();
+}
+function loadPhotoImage(file){
+  return new Promise((resolve,reject)=>{
+    const image=new Image(),url=URL.createObjectURL(file);
+    image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};
+    image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Browser tidak dapat membaca file gambar."));};
+    image.src=url;
+  });
+}
+function canvasToJpegBlob(canvas,quality){
+  return new Promise((resolve,reject)=>{
+    canvas.toBlob(blob=>{
+      if(!blob){reject(new Error("Browser gagal mengompres foto."));return;}
+      resolve(blob);
+    },"image/jpeg",quality);
+  });
+}
+async function compressPhoto(file){
+  if(!file.type.startsWith("image/"))throw new Error("File bukan gambar.");
+  if(file.size>MAX_PHOTO_SOURCE_BYTES)throw new Error("Ukuran foto asal lebih dari 25 MB.");
+  const image=await loadPhotoImage(file);
+  if(!image.naturalWidth||!image.naturalHeight)throw new Error("Dimensi foto tidak valid.");
+  let scale=Math.min(1,MAX_PHOTO_DIMENSION/Math.max(image.naturalWidth,image.naturalHeight));
+  const canvas=document.createElement("canvas"),context=canvas.getContext("2d");
+  if(!context)throw new Error("Browser tidak mendukung kompresi foto.");
+  for(let attempt=0;attempt<8;attempt++){
+    const width=Math.max(1,Math.round(image.naturalWidth*scale));
+    const height=Math.max(1,Math.round(image.naturalHeight*scale));
+    canvas.width=width;canvas.height=height;
+    context.fillStyle="#fff";context.fillRect(0,0,width,height);context.drawImage(image,0,0,width,height);
+    for(const quality of [0.85,0.75,0.65,0.55,0.45]){
+      const blob=await canvasToJpegBlob(canvas,quality);
+      if(blob.size<=MAX_PHOTO_BYTES){
+        const name=(file.name.replace(/\.[^.]+$/,"")||"dokumentasi")+".jpg";
+        return new File([blob],name,{type:"image/jpeg",lastModified:Date.now()});
+      }
+    }
+    scale*=0.75;
+  }
+  throw new Error("Foto tidak dapat dikompres hingga maksimal 1 MB.");
+}
 $("survey-questions").value=IKM_ELEMENTS.map(element=>element.question).join("\n");
 
 async function getProfile(userId){
@@ -69,54 +117,39 @@ $("set-password-btn").addEventListener("click",async()=>{
 $("logout-btn").addEventListener("click",async()=>{await supabaseClient.auth.signOut();currentUser=null;currentProfile=null;handleSession(null);message("Anda telah keluar.");});
 supabaseClient.auth.onAuthStateChange((_event,session)=>{handleSession(session);});
 
-function parseInviteEmails(){
-  return $("surveyor-emails").value.split(/[\n,;]+/).map(email=>email.trim().toLowerCase()).filter(Boolean);
-}
-function updateInviteCount(){
-  const count=parseInviteEmails().length;
-  $("invite-count").textContent=`${count} dari 15 email`;
-  $("invite-surveyors-btn").disabled=count===0||count>15;
-}
-$("surveyor-emails").addEventListener("input",updateInviteCount);
-$("invite-surveyors-btn").addEventListener("click",async()=>{
-  const emails=parseInviteEmails();
-  const uniqueEmails=[...new Set(emails)];
-  if(!emails.length||emails.length>15){message("Masukkan 1 sampai 15 alamat email.",true);return;}
-  if(uniqueEmails.length!==emails.length){message("Ada alamat email yang berulang. Hapus duplikat sebelum mengirim.",true);return;}
-  const invalid=emails.filter(email=>! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
-  if(invalid.length){message("Periksa format alamat email: "+invalid.join(", "),true);return;}
-  const button=$("invite-surveyors-btn");button.disabled=true;$("invite-results").replaceChildren();
-  message(`Mengirim ${emails.length} undangan...`);
+$("surveyor-registration-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const displayName=$("surveyor-name").value.trim();
+  const email=$("surveyor-email").value.trim().toLowerCase();
+  const password=$("surveyor-password").value;
+  if(!displayName||displayName.length>100){message("Masukkan nama surveyor (maksimal 100 karakter).",true);return;}
+  if(email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){message("Periksa format alamat email surveyor.",true);return;}
+  if(password.length<8||password.length>128){message("Password awal harus terdiri dari 8 sampai 128 karakter.",true);return;}
+  const button=$("register-surveyor-btn");button.disabled=true;
+  message("Mendaftarkan akun surveyor...");
   try{
-    const {data,error}=await supabaseClient.functions.invoke("invite-surveyors",{body:{emails}});
-    if(error)throw error;
-    const results=data?.results||[];
-    const list=document.createElement("ul");list.className="invite-results";
-    for(const result of results){
-      const item=document.createElement("li");
-      item.textContent=`${result.email}: ${result.success?"undangan terkirim":"gagal — "+(result.error||"kesalahan tidak diketahui")}`;
-      item.className=result.success?"invite-success":"invite-error";list.append(item);
+    const {data,error}=await supabaseClient.functions.invoke("register-surveyor",{body:{display_name:displayName,email,password}});
+    if(error){
+      let detail=error.message||"Edge Function tidak dapat dihubungi.";
+      if(error.name==="FunctionsFetchError"||/failed to send a request/i.test(detail)){
+        detail="Fungsi register-surveyor belum dapat dijangkau. Pastikan fungsi sudah di-deploy ke project Supabase yang sama dengan aplikasi.";
+      }else if(typeof error.context?.json==="function"){
+        try{const responseBody=await error.context.json();if(responseBody?.error)detail=responseBody.error;}
+        catch{detail+=" Detail respons dari server tidak dapat dibaca.";}
+      }
+      throw new Error(detail);
     }
-    $("invite-results").append(list);
-    const succeeded=results.filter(result=>result.success).length;
-    message(`${succeeded} dari ${emails.length} undangan berhasil dikirim${succeeded<emails.length?". Periksa hasil tiap alamat di bawah.":"."}`,succeeded===0);
-    if(succeeded){
-      const failedEmails=results.filter(result=>!result.success).map(result=>result.email);
-      $("surveyor-emails").value=failedEmails.join("\n");updateInviteCount();
+    if(!data?.success)throw new Error(data?.error||"Akun surveyor tidak berhasil dibuat.");
+    $("surveyor-registration-form").reset();
+    if(data.passwordSet){
+      message(`Akun ${email} berhasil didaftarkan. Sampaikan password awal kepada surveyor melalui jalur terpisah.`);
+    }else{
+      message(`Akun ${email} sudah aktif. Password lama tidak diubah; surveyor dapat login dengan password yang sudah dimiliki.`);
     }
   }catch(error){
-    let detail=error.message||"Edge Function tidak dapat dihubungi.";
-    // Supabase returns a fetch error when the browser cannot reach the function
-    // (for example, when it has not been deployed to this project yet).
-    if(error.name==="FunctionsFetchError"||/failed to send a request/i.test(detail)){
-      detail="Edge Function tidak dapat dijangkau. Pastikan `invite-surveyors` sudah di-deploy ke project Supabase yang sama dengan URL di app.js, lalu periksa koneksi internet dan Console/Network browser.";
-    }else if(error.context?.json){
-      try{const responseBody=await error.context.json();if(responseBody?.error)detail=responseBody.error;}catch{}
-    }
-    message("Gagal mengirim undangan: "+detail,true);
-  }finally{button.disabled=parseInviteEmails().length===0||parseInviteEmails().length>15;}
+    message("Pendaftaran gagal: "+(error.message||"Kesalahan tidak diketahui."),true);
+  }finally{button.disabled=false;}
 });
-updateInviteCount();
 
 function parseQuestions(){
   const prompts=$("survey-questions").value.split("\n").map(text=>text.trim());
@@ -381,18 +414,33 @@ function openSurvey(survey){
     }
     form.append(div);
   });
-  $("photo-preview").innerHTML="";$("location-status").textContent="Lokasi belum direkam.";
+  clearPhotoPreview();$("photo-input").value="";$("location-status").textContent="Lokasi belum direkam.";
   show($("survey-form-wrap"));window.scrollTo({top:$("survey-form-wrap").offsetTop,behavior:"smooth"});
 }
 $("photo-btn").addEventListener("click",()=>$("photo-input").click());
-$("photo-input").addEventListener("change",()=>{
+$("photo-input").addEventListener("change",async()=>{
   const files=[...$("photo-input").files];
-  for(const file of files){
-    if(!file.type.startsWith("image/")||file.size>8*1024*1024){message("Foto harus berupa gambar dan maksimal 8 MB.",true);continue;}
-    uploadedPhotos.push(file);
-    const img=document.createElement("img");img.src=URL.createObjectURL(file);img.alt="Preview dokumentasi";$("photo-preview").append(img);
+  if(!files.length)return;
+  const photoButton=$("photo-btn"),failures=[];
+  photoButton.disabled=true;
+  message("Mengompres foto...");
+  try{
+    for(const file of files){
+      try{
+        const compressed=await compressPhoto(file);
+        uploadedPhotos.push(compressed);
+        const url=URL.createObjectURL(compressed);photoPreviewUrls.push(url);
+        const img=document.createElement("img");img.src=url;img.alt="Preview dokumentasi";img.loading="lazy";$("photo-preview").append(img);
+      }catch(error){
+        failures.push(`${file.name}: ${error.message||"Foto gagal diproses."}`);
+      }
+    }
+  }finally{
+    photoButton.disabled=false;$("photo-input").value="";
   }
-  message(`${uploadedPhotos.length} foto siap diunggah.`);
+  const details=failures.slice(0,3).join(" | ");
+  const extra=failures.length>3?` dan ${failures.length-3} lainnya`:"";
+  message(`${uploadedPhotos.length} foto siap diunggah.${failures.length?` Gagal memproses ${failures.length} foto: ${details}${extra}`:""}`,failures.length>0);
 });
 $("gps-btn").addEventListener("click",()=>{
   if(!navigator.geolocation){message("Browser tidak mendukung GPS.",true);return;}
@@ -432,6 +480,7 @@ $("submit-survey-btn").addEventListener("click",async()=>{
     if(metaError){message("Jawaban tersimpan, metadata foto gagal: "+metaError.message,true);return;}
   }
   message("Survei berhasil dikirim dan disimpan.");
+  uploadedPhotos=[];clearPhotoPreview();$("photo-input").value="";
   show($("survey-form-wrap"),false);
   if(currentProfile.role==="surveyor")await loadSurveyorSurveys();
 });
