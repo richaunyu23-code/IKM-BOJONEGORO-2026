@@ -67,11 +67,15 @@ create policy "surveyor insert own response" on public.survey_responses for inse
 with check (surveyor_id=auth.uid() and exists(select 1 from public.surveys s where s.id=survey_id and s.status='published'));
 create policy "surveyor read own response or admin" on public.survey_responses for select
 using (surveyor_id=auth.uid() or public.is_admin());
+create policy "admin delete survey responses" on public.survey_responses for delete
+using (public.is_admin());
 
 create policy "documentation insert own response" on public.survey_documentations for insert
 with check (exists(select 1 from public.survey_responses r where r.id=survey_response_id and r.surveyor_id=auth.uid()));
 create policy "documentation read own response or admin" on public.survey_documentations for select
 using (exists(select 1 from public.survey_responses r where r.id=survey_response_id and r.surveyor_id=auth.uid()) or public.is_admin());
+create policy "admin delete survey documentation metadata" on public.survey_documentations for delete
+using (public.is_admin());
 
 -- Storage bucket private. Max 1 MB per file; images only.
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
@@ -83,6 +87,8 @@ with check (
   bucket_id='ikm-documentation'
   and (storage.foldername(name))[1]=auth.uid()::text
 );
+create policy "admin delete survey documentation files" on storage.objects for delete
+using (bucket_id='ikm-documentation' and public.is_admin());
 create policy "surveyor read own documentation or admin" on storage.objects for select
 using (
   bucket_id='ikm-documentation'
