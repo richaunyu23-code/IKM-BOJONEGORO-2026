@@ -1,0 +1,438 @@
+/*
+ * Survei IKM Bojonegoro — starter frontend
+ * Isi URL dan anon/publishable key Supabase di bawah.
+ * Jangan pernah memasukkan service_role key ke browser.
+ */
+const SUPABASE_URL = "https://uhdqfclyhqcfnnfmhjxe.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_rj7wRFva-4vavVqv7yodXA_ri1Wb6j0";
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const $ = (id) => document.getElementById(id);
+let currentUser = null, currentProfile = null, activeSurvey = null;
+let capturedLocation = null, uploadedPhotos = [];
+let adminSurveys = [], dashboardResponses = [], dashboardProfiles = [];
+const IKM_ELEMENTS = [
+  {id:"persyaratan",name:"Persyaratan pelayanan",question:"Kesesuaian persyaratan pelayanan dengan jenis pelayanannya"},
+  {id:"prosedur",name:"Sistem, mekanisme, dan prosedur",question:"Kemudahan prosedur pelayanan"},
+  {id:"waktu",name:"Waktu penyelesaian",question:"Kecepatan waktu penyelesaian pelayanan"},
+  {id:"biaya",name:"Biaya/tarif",question:"Kewajaran biaya atau tarif pelayanan"},
+  {id:"produk",name:"Produk spesifikasi jenis pelayanan",question:"Kesesuaian produk atau hasil pelayanan dengan ketentuan"},
+  {id:"kompetensi",name:"Kompetensi pelaksana",question:"Kompetensi atau kemampuan petugas pelayanan"},
+  {id:"perilaku",name:"Perilaku pelaksana",question:"Kesopanan dan keramahan petugas pelayanan"},
+  {id:"pengaduan",name:"Penanganan pengaduan, saran, dan masukan",question:"Penanganan pengaduan, saran, dan masukan"},
+  {id:"sarana",name:"Sarana dan prasarana",question:"Kualitas sarana dan prasarana pelayanan"},
+];
+const IKM_RATINGS = [
+  {value:1,label:"Tidak baik"},
+  {value:2,label:"Kurang baik"},
+  {value:3,label:"Baik"},
+  {value:4,label:"Sangat baik"},
+];
+
+function message(text, error=false){ $("message").textContent=text; $("message").style.color=error?"#b42318":"#174d8c"; }
+function show(el, yes=true){ el.classList.toggle("hidden", !yes); }
+function safeText(value){ return String(value ?? "").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+$("survey-questions").value=IKM_ELEMENTS.map(element=>element.question).join("\n");
+
+async function getProfile(userId){
+  const {data,error}=await supabaseClient.from("profiles").select("id,display_name,role").eq("id",userId).single();
+  if(error) throw error;
+  return data;
+}
+async function handleSession(session){
+  currentUser=session?.user||null;
+  if(!currentUser){show($("login-panel"));show($("app-panel"),false);return;}
+  try{
+    currentProfile=await getProfile(currentUser.id);
+    show($("login-panel"),false);show($("app-panel"));
+    $("user-label").textContent=currentProfile.display_name||currentUser.email;
+    $("role-label").textContent=currentProfile.role;
+    show($("admin-tools"),currentProfile.role==="admin");
+    show($("surveyor-tools"),currentProfile.role==="surveyor");
+    if(currentProfile.role==="admin") await loadAdminSurveys();
+    if(currentProfile.role==="surveyor") await loadSurveyorSurveys();
+  }catch(e){message("Profil pengguna belum tersedia atau akses belum diatur. Hubungi administrator. "+e.message,true);}
+}
+$("login-btn").addEventListener("click",async()=>{
+  message("Memproses login...");
+  const {data,error}=await supabaseClient.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+  if(error){message("Login gagal: "+error.message,true);return;}
+  await handleSession(data.session);
+});
+$("set-password-btn").addEventListener("click",async()=>{
+  const password=$("new-password").value;
+  if(password.length<8){message("Password harus terdiri dari minimal 8 karakter.",true);return;}
+  const {error}=await supabaseClient.auth.updateUser({password});
+  if(error){message("Password gagal diperbarui: "+error.message,true);return;}
+  $("new-password").value="";message("Password berhasil disimpan.");
+});
+$("logout-btn").addEventListener("click",async()=>{await supabaseClient.auth.signOut();currentUser=null;currentProfile=null;handleSession(null);message("Anda telah keluar.");});
+supabaseClient.auth.onAuthStateChange((_event,session)=>{handleSession(session);});
+
+function parseInviteEmails(){
+  return $("surveyor-emails").value.split(/[\n,;]+/).map(email=>email.trim().toLowerCase()).filter(Boolean);
+}
+function updateInviteCount(){
+  const count=parseInviteEmails().length;
+  $("invite-count").textContent=`${count} dari 15 email`;
+  $("invite-surveyors-btn").disabled=count===0||count>15;
+}
+$("surveyor-emails").addEventListener("input",updateInviteCount);
+$("invite-surveyors-btn").addEventListener("click",async()=>{
+  const emails=parseInviteEmails();
+  const uniqueEmails=[...new Set(emails)];
+  if(!emails.length||emails.length>15){message("Masukkan 1 sampai 15 alamat email.",true);return;}
+  if(uniqueEmails.length!==emails.length){message("Ada alamat email yang berulang. Hapus duplikat sebelum mengirim.",true);return;}
+  const invalid=emails.filter(email=>! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+  if(invalid.length){message("Periksa format alamat email: "+invalid.join(", "),true);return;}
+  const button=$("invite-surveyors-btn");button.disabled=true;$("invite-results").replaceChildren();
+  message(`Mengirim ${emails.length} undangan...`);
+  try{
+    const {data,error}=await supabaseClient.functions.invoke("invite-surveyors",{body:{emails}});
+    if(error)throw error;
+    const results=data?.results||[];
+    const list=document.createElement("ul");list.className="invite-results";
+    for(const result of results){
+      const item=document.createElement("li");
+      item.textContent=`${result.email}: ${result.success?"undangan terkirim":"gagal — "+(result.error||"kesalahan tidak diketahui")}`;
+      item.className=result.success?"invite-success":"invite-error";list.append(item);
+    }
+    $("invite-results").append(list);
+    const succeeded=results.filter(result=>result.success).length;
+    message(`${succeeded} dari ${emails.length} undangan berhasil dikirim${succeeded<emails.length?". Periksa hasil tiap alamat di bawah.":"."}`,succeeded===0);
+    if(succeeded){
+      const failedEmails=results.filter(result=>!result.success).map(result=>result.email);
+      $("surveyor-emails").value=failedEmails.join("\n");updateInviteCount();
+    }
+  }catch(error){
+    let detail=error.message||"Edge Function tidak dapat dihubungi.";
+    // Supabase returns a fetch error when the browser cannot reach the function
+    // (for example, when it has not been deployed to this project yet).
+    if(error.name==="FunctionsFetchError"||/failed to send a request/i.test(detail)){
+      detail="Edge Function tidak dapat dijangkau. Pastikan `invite-surveyors` sudah di-deploy ke project Supabase yang sama dengan URL di app.js, lalu periksa koneksi internet dan Console/Network browser.";
+    }else if(error.context?.json){
+      try{const responseBody=await error.context.json();if(responseBody?.error)detail=responseBody.error;}catch{}
+    }
+    message("Gagal mengirim undangan: "+detail,true);
+  }finally{button.disabled=parseInviteEmails().length===0||parseInviteEmails().length>15;}
+});
+updateInviteCount();
+
+function parseQuestions(){
+  const prompts=$("survey-questions").value.split("\n").map(text=>text.trim());
+  if(prompts.length!==IKM_ELEMENTS.length||prompts.some(text=>!text))return null;
+  return prompts.map((text,i)=>({
+    id:IKM_ELEMENTS[i].id,
+    elementId:IKM_ELEMENTS[i].id,
+    text,
+    type:"ikm-rating",
+    required:true,
+    order:i+1
+  }));
+}
+$("create-survey-btn").addEventListener("click",async()=>{
+  const title=$("survey-title").value.trim(), description=$("survey-description").value.trim(), questions=parseQuestions();
+  if(!title){message("Isi nama survei.",true);return;}
+  if(!questions){message("Isi tepat 9 pertanyaan, satu untuk tiap unsur IKM, tanpa baris kosong.",true);return;}
+  const {error}=await supabaseClient.from("surveys").insert({title,description,questions,status:"published",created_by:currentUser.id});
+  if(error){message("Gagal membuat survei: "+error.message,true);return;}
+  message("Survei berhasil dibuat.");$("survey-title").value="";$("survey-description").value="";$("survey-questions").value=IKM_ELEMENTS.map(element=>element.question).join("\n");
+  await loadAdminSurveys();
+});
+async function loadAdminSurveys(){
+  const {data,error}=await supabaseClient.from("surveys").select("id,title,description,questions,status,created_at").order("created_at",{ascending:false});
+  if(error){message(error.message,true);return;}
+  adminSurveys=data||[];
+  $("survey-list").innerHTML=adminSurveys.map(s=>`<div class="survey-card"><strong>${safeText(s.title)}</strong><p>${safeText(s.description)}</p><button type="button" class="secondary" data-open="${s.id}">Preview / Isi</button></div>`).join("")||"<p>Belum ada survei.</p>";
+  $("survey-list").querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openSurvey(adminSurveys.find(s=>s.id===b.dataset.open))));
+  updateDashboardSurveyOptions();
+  await loadAdminDashboard();
+}
+function updateDashboardSurveyOptions(){
+  const select=$("dashboard-survey-filter"), previous=select.value;
+  select.replaceChildren();
+  if(!adminSurveys.length){
+    const option=document.createElement("option");option.value="";option.textContent="Belum ada survei";select.append(option);select.disabled=true;return;
+  }
+  select.disabled=false;
+  for(const survey of adminSurveys){
+    const option=document.createElement("option");option.value=survey.id;option.textContent=survey.title;select.append(option);
+  }
+  select.value=adminSurveys.some(survey=>survey.id===previous)?previous:adminSurveys[0].id;
+}
+async function fetchAllRows(table,columns,configureQuery){
+  const rows=[];let offset=0;const pageSize=1000;
+  while(true){
+    const base=supabaseClient.from(table).select(columns);
+    const configured=configureQuery?configureQuery(base):base;
+    const {data,error}=await configured.order("created_at",{ascending:true}).order("id",{ascending:true}).range(offset,offset+pageSize-1);
+    if(error)throw error;
+    rows.push(...(data||[]));
+    if(!data||data.length<pageSize)break;
+    offset+=pageSize;
+  }
+  return rows;
+}
+function calculateIkm(answers){
+  const scores=IKM_ELEMENTS.map(element=>Number(answers?.[element.id]));
+  if(scores.some(score=>!Number.isInteger(score)||score<1||score>4))return null;
+  return scores.reduce((sum,score)=>sum+score,0)/IKM_ELEMENTS.length*25;
+}
+function ikmGrade(score){
+  const rounded=Number(score.toFixed(2));
+  if(rounded>=88.31)return "A — Sangat baik";
+  if(rounded>=76.61)return "B — Baik";
+  if(rounded>=65)return "C — Kurang baik";
+  return "D — Tidak baik";
+}
+async function loadAdminDashboard(){
+  const refresh=$("dashboard-refresh"), status=$("dashboard-status");
+  refresh.disabled=true;status.textContent="Memuat data dashboard...";
+  try{
+    dashboardResponses=await fetchAllRows("survey_responses","id,survey_id,surveyor_id,answers,created_at");
+    dashboardProfiles=await fetchAllRows("profiles","id,display_name,role,created_at");
+    await renderAdminDashboard();
+  }catch(error){
+    const detail=error.message||"Kesalahan tidak diketahui.";
+    status.textContent="Dashboard gagal dimuat: "+detail;
+    message("Dashboard gagal dimuat: "+detail,true);
+  }finally{refresh.disabled=false;}
+}
+async function renderAdminDashboard(){
+  const surveyId=$("dashboard-survey-filter").value;
+  const survey=adminSurveys.find(item=>item.id===surveyId);
+  const responses=survey?dashboardResponses.filter(item=>item.survey_id===surveyId):[];
+  const scored=responses.map(response=>({response,score:calculateIkm(response.answers)})).filter(item=>item.score!==null);
+  const average=scored.length?scored.reduce((sum,item)=>sum+item.score,0)/scored.length:null;
+  $("dashboard-response-count").textContent=String(responses.length);
+  $("dashboard-valid-count").textContent=`${scored.length} jawaban lengkap dihitung dalam IKM`;
+  $("dashboard-surveyor-count").textContent=String(new Set(responses.map(item=>item.surveyor_id)).size);
+  $("dashboard-ikm-score").textContent=average===null?"—":average.toFixed(2);
+  $("dashboard-ikm-grade").textContent=average===null?"Belum ada jawaban lengkap":ikmGrade(average);
+  $("dashboard-status").textContent=survey?`Menampilkan survei: ${survey.title}. Jawaban lama berbentuk teks tidak masuk perhitungan IKM.`:"Buat survei untuk mulai melihat hasil.";
+  renderIkmElements(scored);
+  renderIkmTrend(scored);
+  renderSurveyorResults(responses);
+  await renderResponsePhotos(responses.map(item=>item.id),"dashboard-photos","photos-empty","dashboard-photo-count",24);
+}
+function renderIkmElements(scored){
+  const container=$("ikm-elements");container.replaceChildren();
+  if(!scored.length){
+    const empty=document.createElement("p");empty.className="muted";empty.textContent="Belum ada jawaban lengkap berskala 1–4.";container.append(empty);return;
+  }
+  for(const element of IKM_ELEMENTS){
+    const average=scored.reduce((sum,item)=>sum+Number(item.response.answers[element.id]),0)/scored.length;
+    const row=document.createElement("div");row.className="element-score";
+    const name=document.createElement("span");name.textContent=element.name;
+    const progress=document.createElement("progress");progress.max=4;progress.value=average;progress.setAttribute("aria-label",`Rata-rata ${element.name}`);
+    const value=document.createElement("strong");value.textContent=average.toFixed(2);
+    row.append(name,progress,value);container.append(row);
+  }
+}
+function renderIkmTrend(scored){
+  const svg=$("ikm-trend-chart"),empty=$("trend-empty");
+  svg.replaceChildren();
+  if(!scored.length){show(empty);return;}
+  show(empty,false);
+  const months=new Map();
+  for(const item of scored){
+    const month=String(item.response.created_at||"").slice(0,7);
+    if(!/^\d{4}-\d{2}$/.test(month))continue;
+    const current=months.get(month)||{sum:0,count:0};
+    current.sum+=item.score;current.count++;months.set(month,current);
+  }
+  const points=[...months.entries()].sort(([a],[b])=>a.localeCompare(b)).slice(-12).map(([month,value])=>({month,score:value.sum/value.count,count:value.count}));
+  if(!points.length){show(empty);return;}
+  const width=760,height=280,left=50,right=20,top=20,bottom=52,plotWidth=width-left-right,plotHeight=height-top-bottom;
+  const y=value=>top+(100-value)/75*plotHeight;
+  const x=index=>points.length===1?left+plotWidth/2:left+index*plotWidth/(points.length-1);
+  const grid=[25,50,75,100].map(value=>{
+    const position=y(value);
+    return `<line x1="${left}" y1="${position}" x2="${width-right}" y2="${position}" stroke="#dce4ef"/><text x="${left-8}" y="${position+4}" text-anchor="end" fill="#64748b" font-size="12">${value}</text>`;
+  }).join("");
+  const path=points.map((point,index)=>`${index?"L":"M"}${x(index)},${y(point.score)}`).join(" ");
+  const plotted=points.map((point,index)=>{
+    const label=new Intl.DateTimeFormat("id-ID",{month:"short",year:"2-digit"}).format(new Date(`${point.month}-01T00:00:00`));
+    return `<circle cx="${x(index)}" cy="${y(point.score)}" r="5" fill="#1458a6"><title>${label}: ${point.score.toFixed(2)} (${point.count} jawaban)</title></circle><text x="${x(index)}" y="${height-18}" text-anchor="middle" fill="#475569" font-size="12">${label}</text>`;
+  }).join("");
+  svg.innerHTML=`<title>Tren nilai IKM per bulan</title>${grid}<path d="${path}" fill="none" stroke="#1458a6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${plotted}`;
+}
+function renderSurveyorResults(responses){
+  const body=$("surveyor-results");body.replaceChildren();
+  const empty=$("surveyor-empty");
+  const groups=new Map();
+  for(const response of responses){
+    const group=groups.get(response.surveyor_id)||{count:0,scores:[]};
+    group.count++;
+    const score=calculateIkm(response.answers);if(score!==null)group.scores.push(score);
+    groups.set(response.surveyor_id,group);
+  }
+  const profiles=new Map(dashboardProfiles.map(profile=>[profile.id,profile]));
+  const rows=[...groups.entries()].map(([id,group])=>({id,group,profile:profiles.get(id)})).sort((a,b)=>b.group.count-a.group.count||(a.profile?.display_name||"").localeCompare(b.profile?.display_name||"","id"));
+  show(empty,!rows.length);
+  for(const {id,group,profile} of rows){
+    const row=document.createElement("tr");
+    const name=document.createElement("td");name.textContent=profile?.display_name||id;
+    const count=document.createElement("td");count.textContent=String(group.count);
+    const valid=document.createElement("td");valid.textContent=String(group.scores.length);
+    const average=document.createElement("td");average.textContent=group.scores.length?(group.scores.reduce((sum,value)=>sum+value,0)/group.scores.length).toFixed(2):"—";
+    row.append(name,count,valid,average);body.append(row);
+  }
+}
+async function renderResponsePhotos(responseIds,containerId,emptyId,countId,photoLimit){
+  const container=$(containerId),empty=$(emptyId);container.replaceChildren();
+  const ids=[...new Set(responseIds)];
+  if(!ids.length){$(countId).textContent="0";show(empty);return;}
+  const documents=[];
+  for(let offset=0;offset<ids.length;offset+=100){
+    const {data,error}=await supabaseClient.from("survey_documentations").select("id,survey_response_id,file_path,caption,created_at").in("survey_response_id",ids.slice(offset,offset+100)).order("created_at",{ascending:false}).limit(photoLimit);
+    if(error)throw error;
+    documents.push(...(data||[]));
+  }
+  documents.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  const latest=documents.slice(0,photoLimit);
+  $(countId).textContent=String(latest.length);
+  show(empty,!latest.length);
+  if(!latest.length)return;
+  const {data:signedUrls,error}=await supabaseClient.storage.from("ikm-documentation").createSignedUrls(latest.map(item=>item.file_path),3600);
+  if(error)throw error;
+  latest.forEach((photo,index)=>{
+    const url=signedUrls?.[index]?.signedUrl;
+    if(!url)throw new Error(`Tautan foto ${photo.file_path} tidak berhasil dibuat.`);
+    const card=document.createElement("article");card.className="photo-card";
+    const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.setAttribute("aria-label","Buka foto dokumentasi");
+    const image=document.createElement("img");image.src=url;image.alt=photo.caption||"Dokumentasi survei";image.loading="lazy";
+    const caption=document.createElement("p");caption.textContent=photo.caption||new Date(photo.created_at).toLocaleDateString("id-ID");
+    link.append(image);card.append(link,caption);container.append(card);
+  });
+}
+async function loadSurveyorDashboard(surveys){
+  const status=$("surveyor-dashboard-status");
+  status.textContent="Memuat ringkasan akun...";
+  try{
+    const responses=await fetchAllRows("survey_responses","id,survey_id,answers,created_at",query=>query.eq("surveyor_id",currentUser.id));
+    responses.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+    const scored=responses.map(response=>({response,score:calculateIkm(response.answers)})).filter(item=>item.score!==null);
+    $("surveyor-published-count").textContent=String(surveys.length);
+    $("surveyor-response-count").textContent=String(responses.length);
+    $("surveyor-valid-count").textContent=String(scored.length);
+    $("surveyor-ikm-average").textContent=scored.length?(scored.reduce((sum,item)=>sum+item.score,0)/scored.length).toFixed(2):"—";
+    status.textContent="Ringkasan ini hanya memuat survei aktif dan kiriman akun Anda.";
+    const history=$("surveyor-history");history.replaceChildren();
+    show($("surveyor-history-empty"),!responses.length);
+    const surveyNames=new Map(surveys.map(survey=>[survey.id,survey.title]));
+    for(const response of responses.slice(0,50)){
+      const row=document.createElement("tr");
+      const surveyCell=document.createElement("td");surveyCell.textContent=surveyNames.get(response.survey_id)||"Survei tidak aktif atau tidak tersedia";
+      const dateCell=document.createElement("td");dateCell.textContent=new Date(response.created_at).toLocaleString("id-ID");
+      const resultCell=document.createElement("td");
+      const score=calculateIkm(response.answers);resultCell.textContent=score===null?"Jawaban tersimpan":score.toFixed(2);
+      row.append(surveyCell,dateCell,resultCell);history.append(row);
+    }
+    await renderResponsePhotos(responses.map(item=>item.id),"surveyor-photos","surveyor-photos-empty","surveyor-photo-count",12);
+  }catch(error){
+    const detail=error.message||"Kesalahan tidak diketahui.";
+    status.textContent="Dashboard surveyor gagal dimuat: "+detail;
+    message("Dashboard surveyor gagal dimuat: "+detail,true);
+  }
+}
+ $("dashboard-refresh").addEventListener("click",loadAdminDashboard);
+ $("dashboard-survey-filter").addEventListener("change",()=>renderAdminDashboard().catch(error=>{
+   const detail=error.message||"Kesalahan tidak diketahui.";
+   $("dashboard-status").textContent="Dashboard gagal dimuat: "+detail;
+   message("Dashboard gagal dimuat: "+detail,true);
+ }));
+ $("dashboard-print").addEventListener("click",()=>{
+   if(currentProfile?.role!=="admin"){message("Hanya admin yang dapat mencetak laporan.",true);return;}
+   const survey=adminSurveys.find(item=>item.id===$("dashboard-survey-filter").value);
+   const printedAt=new Intl.DateTimeFormat("id-ID",{dateStyle:"long",timeStyle:"short"}).format(new Date());
+   $("dashboard-print-meta").textContent=`Survei: ${survey?.title||"Belum dipilih"} • Dicetak: ${printedAt}`;
+   window.print();
+ });
+async function loadSurveyorSurveys(){
+  const {data,error}=await supabaseClient.from("surveys").select("id,title,description,questions,status").eq("status","published").order("created_at",{ascending:false});
+  if(error){message(error.message,true);$("surveyor-dashboard-status").textContent="Survei gagal dimuat: "+error.message;return;}
+  const surveys=data||[];
+  $("surveyor-surveys").innerHTML=surveys.map(s=>`<div class="survey-card"><strong>${safeText(s.title)}</strong><p>${safeText(s.description)}</p><button type="button" data-open="${s.id}">Mulai Survei</button></div>`).join("")||"<p>Belum ada survei aktif.</p>";
+  $("surveyor-surveys").querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openSurvey(surveys.find(s=>s.id===b.dataset.open))));
+  await loadSurveyorDashboard(surveys);
+}
+function openSurvey(survey){
+  activeSurvey=survey;capturedLocation=null;uploadedPhotos=[];
+  $("form-title").textContent=survey.title;$("form-description").textContent=survey.description||"";
+  const form=$("survey-form");form.innerHTML="";
+  (survey.questions||[]).forEach((q,i)=>{
+    const div=document.createElement("div");div.className="question";
+    const element=IKM_ELEMENTS.find(item=>item.id===q.elementId);
+    const label=document.createElement("label");label.className="question-title";label.textContent=`${i+1}. ${element?element.name+": ":""}${q.text}${q.required?" *":""}`;
+    div.append(label);
+    if(q.type==="ikm-rating"&&element){
+      const options=document.createElement("div");options.className="rating-options";
+      IKM_RATINGS.forEach(rating=>{
+        const optionLabel=document.createElement("label");optionLabel.className="rating-option";
+        const input=document.createElement("input");input.type="radio";input.name=`${survey.id}-${element.id}`;input.value=String(rating.value);input.dataset.question=element.id;input.required=!!q.required;input.id=`rating-${survey.id}-${element.id}-${rating.value}`;
+        const text=document.createElement("span");text.textContent=`${rating.value} — ${rating.label}`;
+        optionLabel.htmlFor=input.id;optionLabel.append(input,text);options.append(optionLabel);
+      });
+      div.append(options);
+    }else{
+      const input=document.createElement("textarea");input.rows=2;input.name=q.id;input.dataset.question=q.id;input.required=!!q.required;input.placeholder="Tuliskan jawaban...";
+      div.append(input);
+    }
+    form.append(div);
+  });
+  $("photo-preview").innerHTML="";$("location-status").textContent="Lokasi belum direkam.";
+  show($("survey-form-wrap"));window.scrollTo({top:$("survey-form-wrap").offsetTop,behavior:"smooth"});
+}
+$("photo-btn").addEventListener("click",()=>$("photo-input").click());
+$("photo-input").addEventListener("change",()=>{
+  const files=[...$("photo-input").files];
+  for(const file of files){
+    if(!file.type.startsWith("image/")||file.size>8*1024*1024){message("Foto harus berupa gambar dan maksimal 8 MB.",true);continue;}
+    uploadedPhotos.push(file);
+    const img=document.createElement("img");img.src=URL.createObjectURL(file);img.alt="Preview dokumentasi";$("photo-preview").append(img);
+  }
+  message(`${uploadedPhotos.length} foto siap diunggah.`);
+});
+$("gps-btn").addEventListener("click",()=>{
+  if(!navigator.geolocation){message("Browser tidak mendukung GPS.",true);return;}
+  message("Meminta izin lokasi...");
+  navigator.geolocation.getCurrentPosition(pos=>{
+    capturedLocation={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,source:"gps",captured_at:new Date().toISOString()};
+    $("location-status").textContent=`Lokasi direkam: ${capturedLocation.latitude.toFixed(6)}, ${capturedLocation.longitude.toFixed(6)} (akurasi ±${Math.round(capturedLocation.accuracy)} m)`;
+    message("Lokasi berhasil direkam.");
+  },err=>message("Lokasi gagal diperoleh. Periksa izin lokasi dan koneksi HTTPS. "+err.message,true),{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+});
+$("map-btn").addEventListener("click",()=>{
+  if(!capturedLocation){message("Rekam lokasi GPS terlebih dahulu.",true);return;}
+  const {latitude,longitude}=capturedLocation;
+  window.open(`https://www.google.com/maps?q=${latitude},${longitude}`,"_blank","noopener");
+});
+$("submit-survey-btn").addEventListener("click",async()=>{
+  if(!activeSurvey){message("Pilih survei terlebih dahulu.",true);return;}
+  const form=$("survey-form");if(!form.reportValidity())return;
+  if(!confirm("Kirim survei ini? Setelah dikirim, data akan tersimpan."))return;
+  message("Menyimpan survei...");
+  const answers={};form.querySelectorAll("[data-question]").forEach(el=>{
+    if(el.type==="radio"){if(el.checked)answers[el.dataset.question]=Number(el.value);}
+    else answers[el.dataset.question]=el.value.trim();
+  });
+  const {data:response,error}=await supabaseClient.from("survey_responses").insert({
+    survey_id:activeSurvey.id,surveyor_id:currentUser.id,answers,
+    latitude:capturedLocation?.latitude??null,longitude:capturedLocation?.longitude??null,
+    location_accuracy:capturedLocation?.accuracy??null,location_source:capturedLocation?.source??null
+  }).select("id").single();
+  if(error){message("Gagal menyimpan survei: "+error.message,true);return;}
+  for(const file of uploadedPhotos){
+    const ext=(file.name.split(".").pop()||"jpg").replace(/[^a-z0-9]/gi,"").toLowerCase();
+    const path=`${currentUser.id}/${response.id}/${crypto.randomUUID()}.${ext}`;
+    const {error:uploadError}=await supabaseClient.storage.from("ikm-documentation").upload(path,file,{contentType:file.type,upsert:false});
+    if(uploadError){message("Jawaban tersimpan, tetapi upload foto gagal: "+uploadError.message,true);return;}
+    const {error:metaError}=await supabaseClient.from("survey_documentations").insert({survey_response_id:response.id,file_path:path,caption:"Dokumentasi survei"});
+    if(metaError){message("Jawaban tersimpan, metadata foto gagal: "+metaError.message,true);return;}
+  }
+  message("Survei berhasil dikirim dan disimpan.");
+  show($("survey-form-wrap"),false);
+  if(currentProfile.role==="surveyor")await loadSurveyorSurveys();
+});
+(async()=>{const {data}=await supabaseClient.auth.getSession();await handleSession(data.session);})();

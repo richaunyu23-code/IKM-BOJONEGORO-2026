@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Survei IKM Kabupaten Bojonegoro</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header><h1>Survei IKM Kabupaten Bojonegoro</h1><p>Sistem Informasi Survei Kepuasan Masyarakat</p></header>
+  <main>
+    <section id="login-panel" class="panel">
+      <h2>Login</h2>
+      <label>Email <input id="email" type="email" autocomplete="username" required></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+      <button id="login-btn">Masuk</button>
+      <p class="muted">Akun dibuat oleh admin melalui Supabase Authentication.</p>
+    </section>
+
+    <section id="app-panel" class="panel hidden">
+      <div class="toolbar">
+        <div><strong id="user-label"></strong><span id="role-label" class="tag"></span></div>
+        <button id="logout-btn" class="secondary">Keluar</button>
+      </div>
+      <details class="password-settings">
+        <summary>Atur atau ubah password</summary>
+        <label for="new-password">Password baru</label>
+        <input id="new-password" type="password" autocomplete="new-password" minlength="8" placeholder="Minimal 8 karakter">
+        <button id="set-password-btn" type="button" class="secondary">Simpan password</button>
+      </details>
+      <div id="admin-tools" class="hidden">
+        <section class="invite-panel" aria-labelledby="invite-heading">
+          <h2 id="invite-heading">Undang surveyor</h2>
+          <p class="muted">Masukkan maksimal 15 email, satu alamat per baris. Setiap orang akan menerima email undangan untuk mengatur akses akun.</p>
+          <label for="surveyor-emails">Email surveyor</label>
+          <textarea id="surveyor-emails" rows="8" maxlength="5000" placeholder="surveyor1@example.com&#10;surveyor2@example.com"></textarea>
+          <div class="toolbar"><span id="invite-count" class="muted">0 dari 15 email</span><button id="invite-surveyors-btn" type="button">Kirim undangan</button></div>
+          <div id="invite-results" aria-live="polite"></div>
+        </section>
+        <section id="admin-dashboard" class="dashboard" aria-labelledby="dashboard-heading">
+          <div class="toolbar dashboard-toolbar">
+            <h2 id="dashboard-heading">Dashboard penelitian IKM</h2>
+            <div class="dashboard-filter">
+              <label for="dashboard-survey-filter">Survei</label>
+              <select id="dashboard-survey-filter"></select>
+              <button id="dashboard-refresh" type="button" class="secondary">Muat ulang</button>
+              <button id="dashboard-print" type="button" class="secondary">Cetak laporan</button>
+            </div>
+          </div>
+          <p id="dashboard-print-meta" class="print-only"></p>
+          <p id="dashboard-status" class="muted" role="status">Memuat data dashboard...</p>
+          <div class="dashboard-metrics">
+            <article class="metric-card">
+              <span>Nilai IKM</span>
+              <strong id="dashboard-ikm-score">—</strong>
+              <small id="dashboard-ikm-grade">Belum ada data</small>
+            </article>
+            <article class="metric-card">
+              <span>Jawaban masuk</span>
+              <strong id="dashboard-response-count">0</strong>
+              <small id="dashboard-valid-count">0 jawaban dihitung dalam IKM</small>
+            </article>
+            <article class="metric-card">
+              <span>Surveyor aktif</span>
+              <strong id="dashboard-surveyor-count">0</strong>
+              <small>Surveyor dengan jawaban pada survei ini</small>
+            </article>
+            <article class="metric-card">
+              <span>Foto dokumentasi</span>
+              <strong id="dashboard-photo-count">0</strong>
+              <small>Foto terbaru yang ditampilkan</small>
+            </article>
+          </div>
+          <div class="dashboard-grid">
+            <section class="dashboard-card" aria-labelledby="trend-heading">
+              <h3 id="trend-heading">Tren IKM bulanan</h3>
+              <svg id="ikm-trend-chart" viewBox="0 0 760 280" role="img" aria-label="Grafik tren IKM bulanan"></svg>
+              <p id="trend-empty" class="muted hidden">Belum ada jawaban lengkap untuk ditampilkan.</p>
+            </section>
+            <section class="dashboard-card" aria-labelledby="elements-heading">
+              <h3 id="elements-heading">Nilai rata-rata per unsur</h3>
+              <div id="ikm-elements"></div>
+            </section>
+          </div>
+          <section class="dashboard-card" aria-labelledby="surveyor-results-heading">
+            <h3 id="surveyor-results-heading">Hasil per surveyor</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Surveyor</th><th>Jawaban</th><th>Masuk perhitungan</th><th>Rata-rata IKM</th></tr></thead>
+                <tbody id="surveyor-results"></tbody>
+              </table>
+            </div>
+            <p id="surveyor-empty" class="muted hidden">Belum ada hasil surveyor untuk survei ini.</p>
+          </section>
+          <section class="dashboard-card" aria-labelledby="photos-heading">
+            <h3 id="photos-heading">Foto dokumentasi terbaru</h3>
+            <div id="dashboard-photos" class="photo-gallery"></div>
+            <p id="photos-empty" class="muted hidden">Belum ada foto dokumentasi untuk survei ini.</p>
+          </section>
+          <p class="muted">Perhitungan memakai jawaban lengkap berskala 1–4: rata-rata 9 unsur × 25. Jawaban survei lama berbentuk teks tidak masuk perhitungan IKM.</p>
+        </section>
+        <h2>Admin — Buat survei</h2>
+        <label>Nama survei <input id="survey-title" placeholder="Contoh: Survei IKM Unit Pelayanan 2026"></label>
+        <label>Deskripsi <textarea id="survey-description" rows="2"></textarea></label>
+        <label>Pertanyaan untuk 9 unsur IKM (urut sesuai daftar, satu per baris) <textarea id="survey-questions" rows="9"></textarea></label>
+        <p class="muted">Setiap surveyor memberi nilai 1 (Tidak baik) sampai 4 (Sangat baik) untuk masing-masing unsur.</p>
+        <button id="create-survey-btn">Simpan sebagai survei aktif</button>
+        <h3>Survei tersedia</h3><div id="survey-list"></div>
+      </div>
+      <div id="surveyor-tools" class="hidden dashboard surveyor-dashboard">
+        <h2>Dashboard Surveyor</h2>
+        <p id="surveyor-dashboard-status" class="muted" role="status">Memuat ringkasan akun...</p>
+        <div class="dashboard-metrics">
+          <article class="metric-card">
+            <span>Survei tersedia</span>
+            <strong id="surveyor-published-count">0</strong>
+            <small>Survei aktif untuk diisi</small>
+          </article>
+          <article class="metric-card">
+            <span>Kiriman saya</span>
+            <strong id="surveyor-response-count">0</strong>
+            <small>Jawaban yang sudah tersimpan</small>
+          </article>
+          <article class="metric-card">
+            <span>Jawaban IKM lengkap</span>
+            <strong id="surveyor-valid-count">0</strong>
+            <small>Jawaban lengkap berskala 1–4</small>
+          </article>
+          <article class="metric-card">
+            <span>Rata-rata IKM pribadi</span>
+            <strong id="surveyor-ikm-average">—</strong>
+            <small>Ringkasan jawaban sendiri, bukan nilai resmi survei</small>
+          </article>
+          <article class="metric-card">
+            <span>Foto dokumentasi saya</span>
+            <strong id="surveyor-photo-count">0</strong>
+            <small>Maksimal 12 foto terbaru</small>
+          </article>
+        </div>
+        <section class="dashboard-card" aria-labelledby="surveyor-active-heading">
+          <h3 id="surveyor-active-heading">Survei aktif</h3>
+          <div id="surveyor-surveys"></div>
+        </section>
+        <section class="dashboard-card" aria-labelledby="surveyor-history-heading">
+          <h3 id="surveyor-history-heading">Riwayat kiriman saya</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Survei</th><th>Tanggal kirim</th><th>Nilai IKM pribadi</th></tr></thead>
+              <tbody id="surveyor-history"></tbody>
+            </table>
+          </div>
+          <p id="surveyor-history-empty" class="muted hidden">Belum ada jawaban yang dikirim.</p>
+          <p class="muted">Menampilkan maksimal 50 kiriman terbaru.</p>
+        </section>
+        <section class="dashboard-card" aria-labelledby="surveyor-photos-heading">
+          <h3 id="surveyor-photos-heading">Foto dokumentasi saya</h3>
+          <div id="surveyor-photos" class="photo-gallery"></div>
+          <p id="surveyor-photos-empty" class="muted hidden">Belum ada foto dokumentasi pada kiriman Anda.</p>
+        </section>
+      </div>
+      <div id="survey-form-wrap" class="hidden">
+        <h2 id="form-title"></h2><p id="form-description"></p>
+        <form id="survey-form"></form>
+        <div class="toolbar">
+          <button id="photo-btn" type="button" class="secondary">📷 Dokumentasi</button>
+          <button id="gps-btn" type="button" class="secondary">📍 Lokasi GPS</button>
+          <button id="map-btn" type="button" class="secondary">🗺 Buka Peta</button>
+          <button id="submit-survey-btn" type="button">Kirim Survei</button>
+        </div>
+        <input id="photo-input" type="file" accept="image/*" capture="environment" multiple class="hidden">
+        <div id="photo-preview"></div>
+        <p id="location-status" class="muted">Lokasi belum direkam.</p>
+      </div>
+    </section>
+    <div id="message" role="status"></div>
+  </main>
+  <footer>Survei IKM • Kabupaten Bojonegoro</footer>
+  <script src="app.js"></script>
+</body>
+</html>
