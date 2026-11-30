@@ -224,11 +224,13 @@ async function loadAdminDashboard(){
   try{
     dashboardResponses=await fetchAllRows("survey_responses","id,survey_id,surveyor_id,respondent_name,respondent_address,answers,created_at");
     dashboardProfiles=await fetchAllRows("profiles","id,display_name,role,created_at");
-    await renderAdminDashboard();     return true;
+    await renderAdminDashboard();
+    return true;
   }catch(error){
     const detail=error.message||"Kesalahan tidak diketahui.";
     status.textContent="Dashboard gagal dimuat: "+detail;
-    message("Dashboard gagal dimuat: "+detail,true);     return false;
+    message("Dashboard gagal dimuat: "+detail,true);
+    return false;
   }finally{refresh.disabled=false;}
 }
 async function renderAdminDashboard(){
@@ -245,7 +247,8 @@ async function renderAdminDashboard(){
   $("dashboard-status").textContent=survey?`Menampilkan survei: ${survey.title}. Jawaban lama berbentuk teks tidak masuk perhitungan IKM.`:"Buat survei untuk mulai melihat hasil.";
   renderIkmElements(scored);
   renderIkmTrend(scored);
-  renderSurveyorResults(responses);   renderResponseManagement(responses);
+  renderSurveyorResults(responses);
+  renderResponseManagement(responses);
   await renderResponsePhotos(responses.map(item=>item.id),"dashboard-photos","photos-empty","dashboard-photo-count",24);
 }
 function renderIkmElements(scored){
@@ -335,7 +338,7 @@ async function deleteSurveyResponse(responseId,button){
   const response=dashboardResponses.find(item=>item.id===responseId);
   if(!response){message("Kiriman tidak ditemukan. Muat ulang dashboard sebelum mencoba lagi.",true);return;}
   const respondentName=response.respondent_name||"responden tanpa nama";
-  if(!confirm("Hapus permanen kiriman "+respondentName+"? Jawaban, nama, alamat, dan seluruh foto dokumentasi terkait akan dihapus dan tidak dapat dipulihkan."))return;
+  if(!confirm(`Hapus permanen kiriman ${respondentName}? Jawaban, nama, alamat, dan seluruh foto dokumentasi terkait akan dihapus dan tidak dapat dipulihkan.`))return;
   button.disabled=true;message("Menghapus kiriman dan foto dokumentasi...");
   let removedPhotoCount=0;
   try{
@@ -359,7 +362,7 @@ async function deleteSurveyResponse(responseId,button){
     if(!await loadAdminDashboard()){
       message("Kiriman berhasil dihapus, tetapi dashboard gagal dimuat ulang. Klik Muat ulang.",true);return;
     }
-    message("Kiriman "+respondentName+" berhasil dihapus permanen bersama "+removedPhotoCount+" foto.");
+    message(`Kiriman ${respondentName} berhasil dihapus permanen bersama ${removedPhotoCount} foto.`);
   }catch(error){
     message("Penghapusan gagal: "+(error.message||"Kesalahan tidak diketahui."),true);
   }finally{button.disabled=false;}
@@ -425,7 +428,7 @@ async function loadSurveyorDashboard(surveys){
  $("dashboard-survey-filter").addEventListener("change",()=>renderAdminDashboard().catch(error=>{
    const detail=error.message||"Kesalahan tidak diketahui.";
    $("dashboard-status").textContent="Dashboard gagal dimuat: "+detail;
-   message("Dashboard gagal dimuat: "+detail,true);     return false;
+   message("Dashboard gagal dimuat: "+detail,true);
  }));
  $("dashboard-print").addEventListener("click",()=>{
    if(currentProfile?.role!=="admin"){message("Hanya admin yang dapat mencetak laporan.",true);return;}
@@ -445,7 +448,17 @@ async function loadSurveyorSurveys(){
 function openSurvey(survey){
   activeSurvey=survey;capturedLocation=null;uploadedPhotos=[];
   $("form-title").textContent=survey.title;$("form-description").textContent=survey.description||"";
-  const form=$("survey-form");form.innerHTML=""; const respondentNameField=document.createElement("div");respondentNameField.className="question"; const respondentNameLabel=document.createElement("label");respondentNameLabel.htmlFor="respondent-name";respondentNameLabel.textContent="Nama responden"; const respondentName=document.createElement("input");respondentName.id="respondent-name";respondentName.type="text";respondentName.maxLength=150;respondentName.autocomplete="name";respondentName.required=true; respondentNameField.append(respondentNameLabel,respondentName); const respondentAddressField=document.createElement("div");respondentAddressField.className="question"; const respondentAddressLabel=document.createElement("label");respondentAddressLabel.htmlFor="respondent-address";respondentAddressLabel.textContent="Alamat responden"; const respondentAddress=document.createElement("textarea");respondentAddress.id="respondent-address";respondentAddress.rows=2;respondentAddress.maxLength=500;respondentAddress.autocomplete="street-address";respondentAddress.required=true;respondentAddress.placeholder="Masukkan alamat responden..."; const respondentNote=document.createElement("p");respondentNote.className="muted";respondentNote.textContent="Nama dan alamat digunakan untuk pendataan survei. Pastikan responden mengetahui dan menyetujui pencatatan data ini."; respondentAddressField.append(respondentAddressLabel,respondentAddress,respondentNote); form.append(respondentNameField,respondentAddressField);
+  const form=$("survey-form");form.innerHTML="";
+  const respondentNameField=document.createElement("div");respondentNameField.className="question";
+  const respondentNameLabel=document.createElement("label");respondentNameLabel.htmlFor="respondent-name";respondentNameLabel.textContent="Nama responden";
+  const respondentName=document.createElement("input");respondentName.id="respondent-name";respondentName.type="text";respondentName.maxLength=150;respondentName.autocomplete="name";respondentName.required=true;
+  respondentNameField.append(respondentNameLabel,respondentName);
+  const respondentAddressField=document.createElement("div");respondentAddressField.className="question";
+  const respondentAddressLabel=document.createElement("label");respondentAddressLabel.htmlFor="respondent-address";respondentAddressLabel.textContent="Alamat responden";
+  const respondentAddress=document.createElement("textarea");respondentAddress.id="respondent-address";respondentAddress.rows=2;respondentAddress.maxLength=500;respondentAddress.autocomplete="street-address";respondentAddress.required=true;respondentAddress.placeholder="Masukkan alamat responden...";
+  const respondentNote=document.createElement("p");respondentNote.className="muted";respondentNote.textContent="Nama dan alamat digunakan untuk pendataan survei. Pastikan responden mengetahui dan menyetujui pencatatan data ini.";
+  respondentAddressField.append(respondentAddressLabel,respondentAddress,respondentNote);
+  form.append(respondentNameField,respondentAddressField);
   (survey.questions||[]).forEach((q,i)=>{
     const div=document.createElement("div");div.className="question";
     const element=IKM_ELEMENTS.find(item=>item.id===q.elementId);
@@ -513,12 +526,14 @@ $("submit-survey-btn").addEventListener("click",async()=>{
   const form=$("survey-form");if(!form.reportValidity())return;
   if(!confirm("Kirim survei ini? Setelah dikirim, data akan tersimpan."))return;
   message("Menyimpan survei...");
+  const respondentName=$("respondent-name").value.trim();
+  const respondentAddress=$("respondent-address").value.trim();
   const answers={};form.querySelectorAll("[data-question]").forEach(el=>{
     if(el.type==="radio"){if(el.checked)answers[el.dataset.question]=Number(el.value);}
     else answers[el.dataset.question]=el.value.trim();
   });
   const {data:response,error}=await supabaseClient.from("survey_responses").insert({
-    survey_id:activeSurvey.id,surveyor_id:currentUser.id,respondent_name:$("respondent-name").value.trim(),respondent_address:$("respondent-address").value.trim(),answers,
+    survey_id:activeSurvey.id,surveyor_id:currentUser.id,respondent_name:respondentName,respondent_address:respondentAddress,answers,
     latitude:capturedLocation?.latitude??null,longitude:capturedLocation?.longitude??null,
     location_accuracy:capturedLocation?.accuracy??null,location_source:capturedLocation?.source??null
   }).select("id").single();
@@ -537,3 +552,44 @@ $("submit-survey-btn").addEventListener("click",async()=>{
   if(currentProfile.role==="surveyor")await loadSurveyorSurveys();
 });
 (async()=>{const {data}=await supabaseClient.auth.getSession();await handleSession(data.session);})();
+
+const installButton=$("install-app-btn");
+let pendingInstallPrompt=null;
+
+if(window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true){
+  show(installButton,false);
+}
+window.addEventListener("beforeinstallprompt",event=>{
+  event.preventDefault();
+  pendingInstallPrompt=event;
+  show(installButton);
+});
+installButton.addEventListener("click",async()=>{
+  if(!pendingInstallPrompt)return;
+  installButton.disabled=true;
+  try{
+    await pendingInstallPrompt.prompt();
+    const choice=await pendingInstallPrompt.userChoice;
+    if(choice.outcome==="accepted")message("Aplikasi berhasil dipasang.");
+    pendingInstallPrompt=null;
+    show(installButton,false);
+  }catch(error){
+    console.error("Gagal membuka proses pemasangan aplikasi:",error);
+    message("Pemasangan belum berhasil. Coba lagi melalui menu browser.",true);
+  }finally{
+    installButton.disabled=false;
+  }
+});
+window.addEventListener("appinstalled",()=>{
+  pendingInstallPrompt=null;
+  show(installButton,false);
+  message("Aplikasi berhasil dipasang.");
+});
+
+if("serviceWorker" in navigator&&location.protocol!=="file:"){
+  window.addEventListener("load",()=>{
+    navigator.serviceWorker.register("./service-worker.js").catch(error=>{
+      console.error("Gagal mendaftarkan service worker PWA:",error);
+    });
+  });
+}

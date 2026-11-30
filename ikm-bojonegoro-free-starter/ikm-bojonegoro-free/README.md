@@ -11,20 +11,26 @@ Starter frontend JavaScript untuk demo Survei IKM, login, desain survei sederhan
 1. Buat project di https://supabase.com
 2. Buka SQL Editor dan jalankan isi `schema.sql`.
 3. Untuk database yang sudah ada atau target sekitar 400–600 jawaban, jalankan `performance_indexes.sql` di SQL Editor. Skrip ini aman dijalankan berulang dan tidak mengubah atau menghapus data.
-4. Untuk project yang sudah ada, jalankan `photo_size_limit.sql` di SQL Editor agar bucket dokumentasi membatasi unggahan baru maksimal 1 MB per foto. Foto lama tidak dihapus. Jalankan juga `respondent_details.sql` di SQL Editor sebelum memakai frontend terbaru; data lama tetap tersimpan dan data baru wajib mengisi nama serta alamat.
-5. Authentication > Users: buat akun admin pertama.
-6. Jalankan SQL berikut dengan UUID user admin yang dibuat:
+4. Untuk project yang sudah ada, jalankan `photo_size_limit.sql` di SQL Editor agar bucket dokumentasi membatasi unggahan baru maksimal 1 MB per foto. Foto lama tidak dihapus.
+5. Untuk project yang sudah ada, jalankan `respondent_details.sql` sebelum memakai frontend terbaru. Skrip menambahkan nama dan alamat responden tanpa menghapus jawaban lama; data baru wajib mengisi kedua kolom.
+6. Untuk project yang sudah ada, jalankan `survey_response_deletion.sql` di SQL Editor agar admin dapat menghapus satu kiriman beserta foto dokumentasinya.
+7. Authentication > Users: buat akun admin pertama.
+8. Jalankan SQL berikut dengan UUID user admin yang dibuat:
    `insert into public.profiles (id,display_name,role) values ('UUID-USER-ADMIN','Admin IKM','admin');`
-7. Project Settings > API: salin Project URL dan anon/publishable key.
-8. Isi `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di `app.js`.
-9. Pasang Supabase CLI, login (`supabase login`), lalu tautkan folder project Supabase (`supabase link --project-ref <PROJECT_REF>`).
-10. Di Supabase Dashboard, buka Edge Functions > Secrets dan tambahkan `SUPABASE_SERVICE_ROLE_KEY` dengan service role key project. Nilai ini hanya digunakan server-side oleh Edge Function.
-11. Dari folder `ikm-bojonegoro-free`, deploy fungsi: `supabase functions deploy register-surveyor --no-verify-jwt`. Fungsi memeriksa token sesi dan role admin sendiri; opsi ini memungkinkan preflight CORS dari browser mencapai fungsi.
+9. Project Settings > API: salin Project URL dan anon/publishable key.
+10. Isi `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di `app.js`.
+11. Pasang Supabase CLI, login (`supabase login`), lalu tautkan folder project Supabase (`supabase link --project-ref <PROJECT_REF>`).
+12. Di Supabase Dashboard, buka Edge Functions > Secrets dan tambahkan `SUPABASE_SERVICE_ROLE_KEY` dengan service role key project. Nilai ini hanya digunakan server-side oleh Edge Function.
+13. Dari folder `ikm-bojonegoro-free`, deploy fungsi: `supabase functions deploy register-surveyor --no-verify-jwt`. Fungsi memeriksa token sesi dan role admin sendiri; opsi ini memungkinkan preflight CORS dari browser mencapai fungsi.
 
 Admin yang login dapat mendaftarkan surveyor langsung dari web dengan nama, email, dan password awal. Fungsi memverifikasi sesi serta role admin, membuat atau mengaktifkan akun Supabase Auth tanpa mengirim email, lalu memberi profil role `surveyor`. Admin menyampaikan password awal melalui jalur terpisah; surveyor dapat menggantinya setelah login melalui “Atur atau ubah password”. Jika email sudah memiliki akun aktif, password yang ada tidak diubah. SMTP tidak diperlukan untuk pendaftaran manual ini. Fungsi `invite-surveyors` lama boleh tetap ter-deploy, tetapi tidak dipakai oleh formulir web saat ini.
 
+Saat mengisi survei, surveyor wajib memasukkan nama dan alamat responden. Data identitas disimpan terpisah dari jawaban IKM.
+
 ## Dashboard dan perhitungan IKM
 Admin dapat memilih survei untuk melihat jumlah jawaban, nilai IKM, ringkasan hasil per surveyor, tren IKM bulanan, nilai rata-rata 9 unsur, serta hingga 24 foto dokumentasi terbaru. Tombol “Cetak laporan” menyiapkan ringkasan survei terpilih untuk dicetak atau disimpan sebagai PDF melalui dialog browser. Foto privat ditampilkan memakai signed URL yang berlaku satu jam. Foto dokumentasi dikompres di browser menjadi JPEG maksimal 1 MB per foto sebelum diunggah.
+
+Daftar kiriman responden pada dashboard admin memungkinkan penghapusan permanen satu kiriman pada survei yang dipilih, termasuk nama, alamat, jawaban, dan foto terkait. Tindakan ini khusus admin dan meminta konfirmasi.
 
 Dashboard surveyor menampilkan survei aktif, jumlah kiriman milik akun tersebut, rata-rata IKM pribadi, riwayat hingga 50 kiriman, dan hingga 12 foto miliknya. Hasil dan foto surveyor dibatasi oleh kebijakan RLS Supabase ke data akun sendiri.
 
@@ -46,13 +52,14 @@ Kemudian buka `http://localhost:8080`.
 4. Deploy. Vercel memberi alamat website.
 5. Pastikan Supabase Auth URL Configuration menambahkan alamat deployment ke Site URL dan Redirect URLs.
 
+## Pasang sebagai aplikasi (PWA)
+Website dapat dipasang dari browser pada perangkat yang mendukung PWA. Setelah deployment HTTPS aktif, tombol “Pasang aplikasi” akan muncul jika browser menyediakan prompt pemasangan. Di iPhone/iPad, buka menu Bagikan di Safari lalu pilih “Tambahkan ke Layar Utama”.
+
+Service worker hanya menyediakan halaman pemberitahuan saat perangkat offline; sesi, data survei, login, GPS, dan unggahan foto tetap memerlukan internet. Data responden dan respons Supabase tidak disimpan dalam cache offline.
+
 ## Batasan starter
 - Form admin menyediakan satu pertanyaan untuk tiap unsur IKM; pengaturan instrumen dan metode sampling penelitian belum tersedia.
 - RLS perlu diperiksa dan disesuaikan sebelum digunakan untuk data publik/produksi.
 - Ini starter/demo, bukan sistem IKM production lengkap. Tambahkan versi instrumen, penugasan, ekspor laporan, backup, dan audit log sebelum digunakan secara resmi.
 - 400–600 jawaban teks/JSON relatif ringan untuk PostgreSQL. Foto disimpan terpisah di Supabase Storage; ukuran tiap foto dikompres maksimal 1 MB, tetapi total kapasitas tetap bergantung pada jumlah foto dan kuota paket.
 - Supabase Free memiliki batas dan proyek dapat pause saat tidak aktif; periksa harga dan limit terkini di https://supabase.com/pricing.
-
-Untuk project Supabase yang sudah berjalan, jalankan `survey_response_deletion.sql` sebelum memakai fitur penghapusan. Skrip ini menambahkan kebijakan RLS admin-only dan tidak menghapus data.
-
-Pada dashboard admin, daftar kiriman per survei memungkinkan penghapusan permanen satu kiriman yang tidak sesuai SOP, termasuk nama, alamat, jawaban, dan foto terkait. Penghapusan hanya untuk admin, meminta konfirmasi, dan tidak dapat dipulihkan.

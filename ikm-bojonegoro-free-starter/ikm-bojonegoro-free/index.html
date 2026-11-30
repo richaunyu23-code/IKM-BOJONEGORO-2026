@@ -4,11 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Survei IKM Kabupaten Bojonegoro</title>
+  <meta name="theme-color" content="#123b70">
+  <meta name="description" content="Sistem Informasi Survei Kepuasan Masyarakat Kabupaten Bojonegoro.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <header><h1>Survei IKM Kabupaten Bojonegoro</h1><p>Sistem Informasi Survei Kepuasan Masyarakat</p></header>
+  <header>
+    <h1>Survei IKM Kabupaten Bojonegoro</h1>
+    <p>Sistem Informasi Survei Kepuasan Masyarakat</p>
+    <button id="install-app-btn" type="button" class="install-button hidden">Pasang aplikasi</button>
+  </header>
   <main>
     <section id="login-panel" class="panel">
       <h2>Login</h2>
@@ -98,7 +107,7 @@
             </div>
             <p id="surveyor-empty" class="muted hidden">Belum ada hasil surveyor untuk survei ini.</p>
           </section>
-                    <section id="response-management" class="dashboard-card no-print" aria-labelledby="response-management-heading">
+          <section id="response-management" class="dashboard-card no-print" aria-labelledby="response-management-heading">
             <h3 id="response-management-heading">Kiriman responden</h3>
             <p class="muted">Hapus permanen kiriman yang tidak memenuhi SOP. Jawaban dan foto dokumentasi terkait ikut dihapus dan tidak dapat dipulihkan.</p>
             <div class="table-wrap">
