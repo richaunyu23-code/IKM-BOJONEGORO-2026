@@ -292,7 +292,7 @@ async function renderAdminDashboard(){
   $("dashboard-ikm-grade").textContent=average===null?"Belum ada jawaban lengkap":ikmGrade(average);
   const selectedLabel=selectedType||"Semua survei";
   $("dashboard-status").textContent=surveys.length
-    ?`Menampilkan ${selectedLabel} (${surveys.length} survei). Jawaban lama berbentuk teks tidak masuk perhitungan IKM.`
+    ?`Menampilkan ${selectedLabel}. Jawaban lama berbentuk teks tidak masuk perhitungan IKM.`
     :`Belum ada data untuk ${selectedLabel}.`;
   renderIkmElements(scored);
   renderIkmTrend(scored);
@@ -486,7 +486,7 @@ async function loadSurveyorDashboard(surveys){
    const selectedType=$("dashboard-survey-filter").value;
    const surveys=selectedType?adminSurveys.filter(survey=>survey.title===selectedType):adminSurveys;
    const printedAt=new Intl.DateTimeFormat("id-ID",{dateStyle:"long",timeStyle:"short"}).format(new Date());
-   $("dashboard-print-meta").textContent=`${selectedType||"Semua survei"} (${surveys.length} survei) • Dicetak: ${printedAt}`;
+   $("dashboard-print-meta").textContent=`${selectedType||"Semua survei"} • Dicetak: ${printedAt}`;
    window.print();
  });
 async function loadSurveyorSurveys(){
