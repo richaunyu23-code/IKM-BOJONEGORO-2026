@@ -393,7 +393,7 @@ async function loadSurveyorSurveys(){
 function openSurvey(survey){
   activeSurvey=survey;capturedLocation=null;uploadedPhotos=[];
   $("form-title").textContent=survey.title;$("form-description").textContent=survey.description||"";
-  const form=$("survey-form");form.innerHTML="";
+  const form=$("survey-form");form.innerHTML="";   const respondentNameLabel=document.createElement("label");respondentNameLabel.htmlFor="respondent-name";respondentNameLabel.textContent="Nama responden";   const respondentName=document.createElement("input");respondentName.id="respondent-name";respondentName.type="text";respondentName.maxLength=150;respondentName.autocomplete="name";respondentName.required=true;   const respondentAddressLabel=document.createElement("label");respondentAddressLabel.htmlFor="respondent-address";respondentAddressLabel.textContent="Alamat responden";   const respondentAddress=document.createElement("textarea");respondentAddress.id="respondent-address";respondentAddress.rows=2;respondentAddress.maxLength=500;respondentAddress.autocomplete="street-address";respondentAddress.required=true;respondentAddress.placeholder="Masukkan alamat responden...";   const respondentDetails=document.createElement("div");respondentDetails.className="question";   const respondentHeading=document.createElement("p");respondentHeading.className="question-title";respondentHeading.textContent="Data responden";   respondentDetails.append(respondentHeading,respondentNameLabel,respondentName,respondentAddressLabel,respondentAddress);   form.append(respondentDetails);
   (survey.questions||[]).forEach((q,i)=>{
     const div=document.createElement("div");div.className="question";
     const element=IKM_ELEMENTS.find(item=>item.id===q.elementId);
@@ -466,7 +466,7 @@ $("submit-survey-btn").addEventListener("click",async()=>{
     else answers[el.dataset.question]=el.value.trim();
   });
   const {data:response,error}=await supabaseClient.from("survey_responses").insert({
-    survey_id:activeSurvey.id,surveyor_id:currentUser.id,answers,
+    survey_id:activeSurvey.id,surveyor_id:currentUser.id,respondent_name:$("respondent-name").value.trim(),respondent_address:$("respondent-address").value.trim(),answers,
     latitude:capturedLocation?.latitude??null,longitude:capturedLocation?.longitude??null,
     location_accuracy:capturedLocation?.accuracy??null,location_source:capturedLocation?.source??null
   }).select("id").single();
