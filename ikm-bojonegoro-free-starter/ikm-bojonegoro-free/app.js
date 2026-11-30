@@ -344,6 +344,7 @@ async function renderAdminDashboard(){
   renderIkmTrend(scored);
   renderSurveyorResults(responses);
   renderResponseManagement(responses);
+  renderMultiStakeholderPrintReport(selectedType,responses);
   await renderResponsePhotos(responses.map(item=>item.id),"dashboard-photos","photos-empty","dashboard-photo-count",24);
 }
 function renderIkmElements(scored){
@@ -388,6 +389,66 @@ function renderIkmTrend(scored){
   }).join("");
   svg.innerHTML=`<title>Tren nilai IKM per bulan</title>${grid}<path d="${path}" fill="none" stroke="#1458a6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${plotted}`;
 }
+function getSurveyEssayQuestions(survey){
+  const questions=(survey?.questions||[])
+    .filter(question=>question.type==="essay"&&question.id&&question.text)
+    .sort((a,b)=>(a.order||0)-(b.order||0));
+  if(questions.length)return questions;
+  return survey?.title===MULTI_STAKEHOLDER_TITLE
+    ?[{id:MULTI_STAKEHOLDER_ESSAY_KEY,text:MULTI_STAKEHOLDER_ESSAY_DEFAULT}]
+    :[];
+}
+function renderMultiStakeholderPrintReport(selectedType,responses){
+  const report=$("multistakeholder-print-report");
+  const list=$("multistakeholder-print-responses");
+  const empty=$("multistakeholder-print-empty");
+  list.replaceChildren();
+  const isMultiStakeholder=selectedType===MULTI_STAKEHOLDER_TITLE;
+  show(report,isMultiStakeholder);
+  if(!isMultiStakeholder)return;
+
+  const surveyById=new Map(adminSurveys.map(survey=>[survey.id,survey]));
+  const profiles=new Map(dashboardProfiles.map(profile=>[profile.id,profile]));
+  const multiResponses=[...responses]
+    .filter(response=>surveyById.get(response.survey_id)?.title===MULTI_STAKEHOLDER_TITLE)
+    .sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  show(empty,!multiResponses.length);
+  multiResponses.forEach((response,index)=>{
+    const survey=surveyById.get(response.survey_id);
+    const card=document.createElement("article");card.className="multistakeholder-print-response";
+    const heading=document.createElement("h4");heading.textContent=`Responden ${index+1}`;card.append(heading);
+    const details=document.createElement("dl");details.className="multistakeholder-print-details";
+    const detail=(label,value)=>{
+      const item=document.createElement("div");
+      const term=document.createElement("dt");term.textContent=label;
+      const description=document.createElement("dd");description.textContent=value;
+      item.append(term,description);details.append(item);
+    };
+    const surveyorName=profiles.get(response.surveyor_id)?.display_name||response.surveyor_id||"Nama surveyor belum tercatat";
+    const ikm=calculateIkm(response.answers);
+    detail("Nama surveyor",surveyorName);
+    detail("Nama responden",response.respondent_name||"Nama belum tercatat");
+    detail("Alamat",response.respondent_address||"Alamat belum tercatat");
+    detail("Nilai IKM",ikm===null?"Belum dihitung":ikm.toFixed(2));
+    card.append(details);
+
+    const essayQuestions=getSurveyEssayQuestions(survey);
+    if(essayQuestions.length){
+      const essayHeading=document.createElement("h5");essayHeading.textContent="Pertanyaan esai dan jawaban";card.append(essayHeading);
+      const essays=document.createElement("ol");essays.className="multistakeholder-print-essays";
+      for(const question of essayQuestions){
+        const item=document.createElement("li");item.className="multistakeholder-print-question";
+        const prompt=document.createElement("strong");prompt.textContent=question.text;
+        const answer=document.createElement("p");answer.className="multistakeholder-print-essay-answer";
+        const answerText=response.answers?.[question.id];
+        answer.textContent=typeof answerText==="string"&&answerText.trim()?answerText.trim():"Tidak dijawab";
+        item.append(prompt,answer);essays.append(item);
+      }
+      card.append(essays);
+    }
+    list.append(card);
+  });
+}
 function renderSurveyorResults(responses){
   const body=$("surveyor-results");body.replaceChildren();
   const empty=$("surveyor-empty");
@@ -416,8 +477,7 @@ function renderResponseManagement(responses){
   const profiles=new Map(dashboardProfiles.map(profile=>[profile.id,profile]));
   const surveyTitles=new Map(adminSurveys.map(survey=>[survey.id,survey.title]));
   const surveyQuestions=new Map(adminSurveys.map(survey=>[
-    survey.id,
-    new Map((survey.questions||[]).filter(question=>question.type==="essay").map(question=>[question.id,question.text]))
+    survey.id,new Map(getSurveyEssayQuestions(survey).map(question=>[question.id,question.text]))
   ]));
   const ordered=[...responses].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
   for(const response of ordered){
