@@ -32,6 +32,10 @@ const IKM_RATINGS = [
   {value:3,label:"Baik"},
   {value:4,label:"Sangat baik"},
 ];
+const SURVEY_TYPES = [
+  {title:"Multi-stakeholder",containerId:"multistakeholder-question-set",inputId:"survey-questions-multistakeholder"},
+  {title:"Penerima manfaat CSR",containerId:"csr-beneficiary-question-set",inputId:"survey-questions-csr-beneficiary"},
+];
 
 function message(text, error=false){ $("message").textContent=text; $("message").style.color=error?"#b42318":"#174d8c"; }
 function show(el, yes=true){ el.classList.toggle("hidden", !yes); }
@@ -81,7 +85,14 @@ async function compressPhoto(file){
   }
   throw new Error("Foto tidak dapat dikompres hingga maksimal 1 MB.");
 }
-$("survey-questions").value=IKM_ELEMENTS.map(element=>element.question).join("\n");
+const defaultIkmQuestions=IKM_ELEMENTS.map(element=>element.question).join("\n");
+for(const surveyType of SURVEY_TYPES)$(surveyType.inputId).value=defaultIkmQuestions;
+function updateSurveyQuestionSet(){
+  const selectedTitle=$("survey-title").value;
+  for(const surveyType of SURVEY_TYPES)show($(surveyType.containerId),surveyType.title===selectedTitle);
+}
+$("survey-title").addEventListener("change",updateSurveyQuestionSet);
+updateSurveyQuestionSet();
 
 async function getProfile(userId){
   const {data,error}=await supabaseClient.from("profiles").select("id,display_name,role").eq("id",userId).single();
@@ -164,8 +175,8 @@ $("surveyor-registration-form").addEventListener("submit",async event=>{
   }finally{button.disabled=false;}
 });
 
-function parseQuestions(){
-  const prompts=$("survey-questions").value.split("\n").map(text=>text.trim());
+function parseQuestions(questionText){
+  const prompts=questionText.split("\n").map(text=>text.trim());
   if(prompts.length!==IKM_ELEMENTS.length||prompts.some(text=>!text))return null;
   return prompts.map((text,i)=>({
     id:IKM_ELEMENTS[i].id,
@@ -177,12 +188,14 @@ function parseQuestions(){
   }));
 }
 $("create-survey-btn").addEventListener("click",async()=>{
-  const title=$("survey-title").value.trim(), description=$("survey-description").value.trim(), questions=parseQuestions();
-  if(!title){message("Isi nama survei.",true);return;}
-  if(!questions){message("Isi tepat 9 pertanyaan, satu untuk tiap unsur IKM, tanpa baris kosong.",true);return;}
+  const surveyType=SURVEY_TYPES.find(item=>item.title===$("survey-title").value);
+  if(!surveyType){message("Pilih jenis survei.",true);return;}
+  const title=surveyType.title, description=$("survey-description").value.trim();
+  const questions=parseQuestions($(surveyType.inputId).value);
+  if(!questions){message("Isi tepat 9 pertanyaan untuk "+title+", satu untuk tiap unsur IKM, tanpa baris kosong.",true);return;}
   const {error}=await supabaseClient.from("surveys").insert({title,description,questions,status:"published",created_by:currentUser.id});
   if(error){message("Gagal membuat survei: "+error.message,true);return;}
-  message("Survei berhasil dibuat.");$("survey-title").value="";$("survey-description").value="";$("survey-questions").value=IKM_ELEMENTS.map(element=>element.question).join("\n");
+  message("Survei berhasil dibuat.");$("survey-description").value="";
   await loadAdminSurveys();
 });
 async function loadAdminSurveys(){

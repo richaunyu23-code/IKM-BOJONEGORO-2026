@@ -171,9 +171,24 @@
           <p class="muted">Perhitungan memakai jawaban lengkap berskala 1–4: rata-rata 9 unsur × 25. Jawaban survei lama berbentuk teks tidak masuk perhitungan IKM.</p>
         </section>
         <h2>Admin — Buat survei</h2>
-        <label>Nama survei <input id="survey-title" placeholder="Contoh: Survei IKM Unit Pelayanan 2026"></label>
+        <label for="survey-title">Nama survei
+          <select id="survey-title">
+            <option value="Multi-stakeholder">Multi-stakeholder</option>
+            <option value="Penerima manfaat CSR">Penerima manfaat CSR</option>
+          </select>
+        </label>
         <label>Deskripsi <textarea id="survey-description" rows="2"></textarea></label>
-        <label>Pertanyaan untuk 9 unsur IKM (urut sesuai daftar, satu per baris) <textarea id="survey-questions" rows="9"></textarea></label>
+        <p class="muted">Setiap jenis survei memiliki daftar pertanyaan sendiri. Isi tepat 9 pertanyaan, satu untuk tiap unsur IKM.</p>
+        <div id="multistakeholder-question-set">
+          <label for="survey-questions-multistakeholder">Pertanyaan Multi-stakeholder (urut sesuai 9 unsur IKM, satu per baris)
+            <textarea id="survey-questions-multistakeholder" rows="9"></textarea>
+          </label>
+        </div>
+        <div id="csr-beneficiary-question-set" class="hidden">
+          <label for="survey-questions-csr-beneficiary">Pertanyaan Penerima manfaat CSR (urut sesuai 9 unsur IKM, satu per baris)
+            <textarea id="survey-questions-csr-beneficiary" rows="9"></textarea>
+          </label>
+        </div>
         <p class="muted">Setiap surveyor memberi nilai 1 (Tidak baik) sampai 4 (Sangat baik) untuk masing-masing unsur.</p>
         <button id="create-survey-btn">Simpan sebagai survei aktif</button>
         <h3>Survei tersedia</h3><div id="survey-list"></div>
