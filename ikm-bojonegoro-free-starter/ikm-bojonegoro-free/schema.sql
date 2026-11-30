@@ -21,7 +21,7 @@ create table if not exists public.survey_responses (
   id uuid primary key default gen_random_uuid(),
   survey_id uuid not null references public.surveys(id),
   surveyor_id uuid not null references public.profiles(id),
-  answers jsonb not null,
+  respondent_name text not null check (char_length(btrim(respondent_name)) between 1 and 150), respondent_address text not null check (char_length(btrim(respondent_address)) between 1 and 500), answers jsonb not null,
   latitude double precision,
   longitude double precision,
   location_accuracy double precision,
