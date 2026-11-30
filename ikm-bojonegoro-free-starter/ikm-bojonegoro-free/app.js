@@ -9,6 +9,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 
 const $ = (id) => document.getElementById(id);
 let currentUser = null, currentProfile = null, activeSurvey = null;
+let welcomedUserId = null;
 let capturedLocation = null, uploadedPhotos = [], photoPreviewUrls = [];
 let adminSurveys = [], dashboardResponses = [], dashboardProfiles = [];
 const MAX_PHOTO_BYTES = 1024 * 1024;
@@ -89,12 +90,24 @@ async function getProfile(userId){
 }
 async function handleSession(session){
   currentUser=session?.user||null;
-  if(!currentUser){show($("login-panel"));show($("app-panel"),false);return;}
+  if(!currentUser){welcomedUserId=null;show($("welcome-banner"),false);show($("login-panel"));show($("app-panel"),false);return;}
   try{
     currentProfile=await getProfile(currentUser.id);
     show($("login-panel"),false);show($("app-panel"));
-    $("user-label").textContent=currentProfile.display_name||currentUser.email;
+    const displayName=currentProfile.display_name||currentUser.email;
+    $("user-label").textContent=displayName;
     $("role-label").textContent=currentProfile.role;
+    $("welcome-name").textContent=displayName;
+    $("welcome-message").textContent=currentProfile.role==="admin"
+      ?"Selamat datang kembali. Pantau survei dan kualitas pelayanan dengan lebih mudah."
+      :"Selamat bertugas. Terima kasih telah membantu pengumpulan data IKM.";
+    const welcomeBanner=$("welcome-banner");
+    show(welcomeBanner);
+    if(welcomedUserId!==currentUser.id){
+      welcomedUserId=currentUser.id;
+      welcomeBanner.classList.remove("welcome-enter");
+      requestAnimationFrame(()=>welcomeBanner.classList.add("welcome-enter"));
+    }
     show($("admin-tools"),currentProfile.role==="admin");
     show($("surveyor-tools"),currentProfile.role==="surveyor");
     if(currentProfile.role==="admin") await loadAdminSurveys();
