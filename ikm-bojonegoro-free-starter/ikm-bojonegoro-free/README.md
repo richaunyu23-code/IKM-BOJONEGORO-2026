@@ -30,9 +30,9 @@ Saat mengisi survei, surveyor wajib memasukkan nama dan alamat responden. Data i
 ## Dashboard dan perhitungan IKM
 Admin dapat memilih survei untuk melihat jumlah jawaban, nilai IKM, ringkasan hasil per surveyor, tren IKM bulanan, nilai rata-rata 9 unsur, serta hingga 24 foto dokumentasi terbaru. Tombol “Cetak laporan” menyiapkan ringkasan survei terpilih untuk dicetak atau disimpan sebagai PDF melalui dialog browser. Foto privat ditampilkan memakai signed URL yang berlaku satu jam. Foto dokumentasi dikompres di browser menjadi JPEG maksimal 1 MB per foto sebelum diunggah.
 
-Daftar kiriman responden pada dashboard admin memungkinkan penghapusan permanen satu kiriman pada survei yang dipilih, termasuk nama, alamat, jawaban, dan foto terkait. Tindakan ini khusus admin dan meminta konfirmasi.
+Daftar survei admin menyediakan tindakan membatalkan survei aktif. Pembatalan menutup survei untuk kiriman baru dan tetap menyimpan jawaban yang sudah masuk. Daftar kiriman responden juga memungkinkan penghapusan permanen satu kiriman pada survei yang dipilih, termasuk nama, alamat, jawaban, dan foto terkait. Penghapusan khusus admin dan meminta konfirmasi.
 
-Dashboard surveyor menampilkan survei aktif, jumlah kiriman milik akun tersebut, rata-rata IKM pribadi, riwayat hingga 50 kiriman, dan hingga 12 foto miliknya. Hasil dan foto surveyor dibatasi oleh kebijakan RLS Supabase ke data akun sendiri.
+Dashboard surveyor menampilkan survei aktif dengan filter jenis Multi-stakeholder atau Penerima manfaat CSR (serta pilihan semua survei), jumlah kiriman milik akun tersebut, rata-rata IKM pribadi, riwayat hingga 50 kiriman, dan hingga 12 foto miliknya. Hasil dan foto surveyor dibatasi oleh kebijakan RLS Supabase ke data akun sendiri.
 
 Admin dapat membuat jenis survei Multi-stakeholder atau Penerima manfaat CSR dengan daftar pertanyaan yang terpisah. Untuk masing-masing jenis, admin mengisi tepat 9 pertanyaan—satu per unsur IKM dan sesuai urutan unsur. Pertanyaan tersimpan pada survei yang dibuat; surveyor memberi nilai 1–4 (Tidak baik hingga Sangat baik). Nilai IKM dihitung dari rata-rata nilai 9 unsur dikalikan 25; hanya jawaban lengkap yang masuk hitungan. Kategori: A (88,31–100), B (76,61–88,30), C (65,00–76,60), dan D (25,00–64,99).
 

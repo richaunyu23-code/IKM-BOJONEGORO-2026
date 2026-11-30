@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 let currentUser = null, currentProfile = null, activeSurvey = null;
 let welcomedUserId = null;
 let capturedLocation = null, uploadedPhotos = [], photoPreviewUrls = [];
-let adminSurveys = [], dashboardResponses = [], dashboardProfiles = [];
+let adminSurveys = [], surveyorAvailableSurveys = [], dashboardResponses = [], dashboardProfiles = [];
 const MAX_PHOTO_BYTES = 1024 * 1024;
 const MAX_PHOTO_SOURCE_BYTES = 25 * 1024 * 1024;
 const MAX_PHOTO_DIMENSION = 1600;
@@ -202,10 +202,31 @@ async function loadAdminSurveys(){
   const {data,error}=await supabaseClient.from("surveys").select("id,title,description,questions,status,created_at").order("created_at",{ascending:false});
   if(error){message(error.message,true);return;}
   adminSurveys=data||[];
-  $("survey-list").innerHTML=adminSurveys.map(s=>`<div class="survey-card"><strong>${safeText(s.title)}</strong><p>${safeText(s.description)}</p><button type="button" class="secondary" data-open="${s.id}">Preview / Isi</button></div>`).join("")||"<p>Belum ada survei.</p>";
+  $("survey-list").innerHTML=adminSurveys.map(s=>{
+    const status=s.status==="published"?"Aktif":s.status==="closed"?"Dibatalkan":"Draf";
+    const cancelButton=s.status==="published"?`<button type="button" class="danger" data-cancel="${s.id}">Batalkan survei</button>`:"";
+    return `<div class="survey-card"><strong>${safeText(s.title)}</strong><span class="tag">${status}</span><p>${safeText(s.description)}</p><button type="button" class="secondary" data-open="${s.id}">Preview / Isi</button> ${cancelButton}</div>`;
+  }).join("")||"<p>Belum ada survei.</p>";
   $("survey-list").querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openSurvey(adminSurveys.find(s=>s.id===b.dataset.open))));
+  $("survey-list").querySelectorAll("[data-cancel]").forEach(button=>button.addEventListener("click",()=>cancelSurvey(button.dataset.cancel,button)));
   updateDashboardSurveyOptions();
   await loadAdminDashboard();
+}
+async function cancelSurvey(surveyId,button){
+  if(currentProfile?.role!=="admin"){message("Hanya admin yang dapat membatalkan survei.",true);return;}
+  const survey=adminSurveys.find(item=>item.id===surveyId);
+  if(!survey||survey.status!=="published"){message("Survei tidak ditemukan atau sudah tidak aktif. Muat ulang daftar survei.",true);return;}
+  if(!confirm(`Batalkan survei "${survey.title}"? Surveyor tidak dapat mengirim jawaban baru. Jawaban yang sudah masuk tetap tersimpan.`))return;
+  button.disabled=true;
+  try{
+    const {data,error}=await supabaseClient.from("surveys").update({status:"closed"}).eq("id",surveyId).eq("status","published").select("id").maybeSingle();
+    if(error)throw error;
+    if(!data){message("Survei sudah tidak aktif. Daftar survei akan diperbarui.",true);await loadAdminSurveys();return;}
+    message("Survei dibatalkan. Jawaban yang sudah masuk tetap tersimpan.");
+    await loadAdminSurveys();
+  }catch(error){
+    message("Gagal membatalkan survei: "+(error.message||"Kesalahan tidak diketahui."),true);
+  }finally{button.disabled=false;}
 }
 function updateDashboardSurveyOptions(){
   const select=$("dashboard-survey-filter"), previous=select.value;
@@ -466,11 +487,30 @@ async function loadSurveyorDashboard(surveys){
 async function loadSurveyorSurveys(){
   const {data,error}=await supabaseClient.from("surveys").select("id,title,description,questions,status").eq("status","published").order("created_at",{ascending:false});
   if(error){message(error.message,true);$("surveyor-dashboard-status").textContent="Survei gagal dimuat: "+error.message;return;}
-  const surveys=data||[];
-  $("surveyor-surveys").innerHTML=surveys.map(s=>`<div class="survey-card"><strong>${safeText(s.title)}</strong><p>${safeText(s.description)}</p><button type="button" data-open="${s.id}">Mulai Survei</button></div>`).join("")||"<p>Belum ada survei aktif.</p>";
-  $("surveyor-surveys").querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>openSurvey(surveys.find(s=>s.id===b.dataset.open))));
-  await loadSurveyorDashboard(surveys);
+  surveyorAvailableSurveys=data||[];
+  updateSurveyorSurveyTypeOptions();
+  renderSurveyorSurveys();
+  await loadSurveyorDashboard(surveyorAvailableSurveys);
 }
+function updateSurveyorSurveyTypeOptions(){
+  const select=$("surveyor-survey-type-filter"),previous=select.value;
+  select.replaceChildren();
+  const allOption=document.createElement("option");allOption.value="";allOption.textContent="Semua survei";select.append(allOption);
+  for(const surveyType of SURVEY_TYPES){
+    const option=document.createElement("option");option.value=surveyType.title;option.textContent=surveyType.title;select.append(option);
+  }
+  select.value=SURVEY_TYPES.some(surveyType=>surveyType.title===previous)?previous:"";
+}
+function renderSurveyorSurveys(){
+  const selectedType=$("surveyor-survey-type-filter").value;
+  const surveys=selectedType
+    ?surveyorAvailableSurveys.filter(survey=>survey.title===selectedType)
+    :surveyorAvailableSurveys;
+  const container=$("surveyor-surveys");
+  container.innerHTML=surveys.map(s=>`<div class="survey-card"><strong>${safeText(s.title)}</strong><p>${safeText(s.description)}</p><button type="button" data-open="${s.id}">Mulai Survei</button></div>`).join("")||`<p>${selectedType?`Belum ada survei aktif untuk ${safeText(selectedType)}.`:"Belum ada survei aktif."}</p>`;
+  container.querySelectorAll("[data-open]").forEach(button=>button.addEventListener("click",()=>openSurvey(surveys.find(survey=>survey.id===button.dataset.open))));
+}
+$("surveyor-survey-type-filter").addEventListener("change",renderSurveyorSurveys);
 function openSurvey(survey){
   activeSurvey=survey;capturedLocation=null;uploadedPhotos=[];
   $("form-title").textContent=survey.title;$("form-description").textContent=survey.description||"";
