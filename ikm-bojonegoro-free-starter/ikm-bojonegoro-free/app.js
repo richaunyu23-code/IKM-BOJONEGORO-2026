@@ -231,14 +231,11 @@ async function cancelSurvey(surveyId,button){
 function updateDashboardSurveyOptions(){
   const select=$("dashboard-survey-filter"), previous=select.value;
   select.replaceChildren();
-  if(!adminSurveys.length){
-    const option=document.createElement("option");option.value="";option.textContent="Belum ada survei";select.append(option);select.disabled=true;return;
+  for(const surveyType of SURVEY_TYPES){
+    const option=document.createElement("option");option.value=surveyType.title;option.textContent=surveyType.title;select.append(option);
   }
   select.disabled=false;
-  for(const survey of adminSurveys){
-    const option=document.createElement("option");option.value=survey.id;option.textContent=survey.title;select.append(option);
-  }
-  select.value=adminSurveys.some(survey=>survey.id===previous)?previous:adminSurveys[0].id;
+  select.value=SURVEY_TYPES.some(surveyType=>surveyType.title===previous)?previous:SURVEY_TYPES[0].title;
 }
 async function fetchAllRows(table,columns,configureQuery){
   const rows=[];let offset=0;const pageSize=1000;
@@ -281,9 +278,10 @@ async function loadAdminDashboard(){
   }finally{refresh.disabled=false;}
 }
 async function renderAdminDashboard(){
-  const surveyId=$("dashboard-survey-filter").value;
-  const survey=adminSurveys.find(item=>item.id===surveyId);
-  const responses=survey?dashboardResponses.filter(item=>item.survey_id===surveyId):[];
+  const selectedType=$("dashboard-survey-filter").value;
+  const surveys=adminSurveys.filter(survey=>survey.title===selectedType);
+  const surveyIds=new Set(surveys.map(survey=>survey.id));
+  const responses=dashboardResponses.filter(response=>surveyIds.has(response.survey_id));
   const scored=responses.map(response=>({response,score:calculateIkm(response.answers)})).filter(item=>item.score!==null);
   const average=scored.length?scored.reduce((sum,item)=>sum+item.score,0)/scored.length:null;
   $("dashboard-response-count").textContent=String(responses.length);
@@ -291,7 +289,9 @@ async function renderAdminDashboard(){
   $("dashboard-surveyor-count").textContent=String(new Set(responses.map(item=>item.surveyor_id)).size);
   $("dashboard-ikm-score").textContent=average===null?"—":average.toFixed(2);
   $("dashboard-ikm-grade").textContent=average===null?"Belum ada jawaban lengkap":ikmGrade(average);
-  $("dashboard-status").textContent=survey?`Menampilkan survei: ${survey.title}. Jawaban lama berbentuk teks tidak masuk perhitungan IKM.`:"Buat survei untuk mulai melihat hasil.";
+  $("dashboard-status").textContent=surveys.length
+    ?`Menampilkan jenis survei ${selectedType} (${surveys.length} survei). Jawaban lama berbentuk teks tidak masuk perhitungan IKM.`
+    :`Belum ada survei untuk jenis ${selectedType}.`;
   renderIkmElements(scored);
   renderIkmTrend(scored);
   renderSurveyorResults(responses);
@@ -479,9 +479,10 @@ async function loadSurveyorDashboard(surveys){
  }));
  $("dashboard-print").addEventListener("click",()=>{
    if(currentProfile?.role!=="admin"){message("Hanya admin yang dapat mencetak laporan.",true);return;}
-   const survey=adminSurveys.find(item=>item.id===$("dashboard-survey-filter").value);
+   const selectedType=$("dashboard-survey-filter").value;
+   const surveyCount=adminSurveys.filter(survey=>survey.title===selectedType).length;
    const printedAt=new Intl.DateTimeFormat("id-ID",{dateStyle:"long",timeStyle:"short"}).format(new Date());
-   $("dashboard-print-meta").textContent=`Survei: ${survey?.title||"Belum dipilih"} • Dicetak: ${printedAt}`;
+   $("dashboard-print-meta").textContent=`Jenis survei: ${selectedType} (${surveyCount} survei) • Dicetak: ${printedAt}`;
    window.print();
  });
 async function loadSurveyorSurveys(){
