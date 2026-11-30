@@ -554,18 +554,31 @@ $("submit-survey-btn").addEventListener("click",async()=>{
 (async()=>{const {data}=await supabaseClient.auth.getSession();await handleSession(data.session);})();
 
 const installButton=$("install-app-btn");
+const installHelp=$("install-help");
 let pendingInstallPrompt=null;
+const appIsInstalled=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 
-if(window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true){
+if(appIsInstalled){
   show(installButton,false);
 }
 window.addEventListener("beforeinstallprompt",event=>{
   event.preventDefault();
   pendingInstallPrompt=event;
-  show(installButton);
+  if(!appIsInstalled)show(installButton);
 });
 installButton.addEventListener("click",async()=>{
-  if(!pendingInstallPrompt)return;
+  if(!pendingInstallPrompt){
+    const isAppleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+    const isAndroid=/Android/i.test(navigator.userAgent);
+    installHelp.textContent=isAppleMobile
+      ?"Untuk memasang di iPhone/iPad: buka situs ini di Safari, ketuk Bagikan, lalu pilih Tambahkan ke Layar Utama."
+      :isAndroid
+        ?"Untuk memasang di Android: buka situs ini di Chrome, ketuk menu ⋮, lalu pilih Install app atau Tambahkan ke layar utama."
+        :"Gunakan menu browser dan pilih Install app atau Tambahkan ke layar utama.";
+    show(installHelp);
+    return;
+  }
+  show(installHelp,false);
   installButton.disabled=true;
   try{
     await pendingInstallPrompt.prompt();
@@ -583,6 +596,7 @@ installButton.addEventListener("click",async()=>{
 window.addEventListener("appinstalled",()=>{
   pendingInstallPrompt=null;
   show(installButton,false);
+  show(installHelp,false);
   message("Aplikasi berhasil dipasang.");
 });
 
