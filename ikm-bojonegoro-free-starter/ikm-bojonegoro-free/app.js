@@ -231,11 +231,12 @@ async function cancelSurvey(surveyId,button){
 function updateDashboardSurveyOptions(){
   const select=$("dashboard-survey-filter"), previous=select.value;
   select.replaceChildren();
+  const allOption=document.createElement("option");allOption.value="";allOption.textContent="Semua survei";select.append(allOption);
   for(const surveyType of SURVEY_TYPES){
     const option=document.createElement("option");option.value=surveyType.title;option.textContent=surveyType.title;select.append(option);
   }
   select.disabled=false;
-  select.value=SURVEY_TYPES.some(surveyType=>surveyType.title===previous)?previous:SURVEY_TYPES[0].title;
+  select.value=SURVEY_TYPES.some(surveyType=>surveyType.title===previous)?previous:"";
 }
 async function fetchAllRows(table,columns,configureQuery){
   const rows=[];let offset=0;const pageSize=1000;
@@ -279,7 +280,7 @@ async function loadAdminDashboard(){
 }
 async function renderAdminDashboard(){
   const selectedType=$("dashboard-survey-filter").value;
-  const surveys=adminSurveys.filter(survey=>survey.title===selectedType);
+  const surveys=selectedType?adminSurveys.filter(survey=>survey.title===selectedType):adminSurveys;
   const surveyIds=new Set(surveys.map(survey=>survey.id));
   const responses=dashboardResponses.filter(response=>surveyIds.has(response.survey_id));
   const scored=responses.map(response=>({response,score:calculateIkm(response.answers)})).filter(item=>item.score!==null);
@@ -289,9 +290,10 @@ async function renderAdminDashboard(){
   $("dashboard-surveyor-count").textContent=String(new Set(responses.map(item=>item.surveyor_id)).size);
   $("dashboard-ikm-score").textContent=average===null?"—":average.toFixed(2);
   $("dashboard-ikm-grade").textContent=average===null?"Belum ada jawaban lengkap":ikmGrade(average);
+  const selectedLabel=selectedType||"Semua survei";
   $("dashboard-status").textContent=surveys.length
-    ?`Menampilkan jenis survei ${selectedType} (${surveys.length} survei). Jawaban lama berbentuk teks tidak masuk perhitungan IKM.`
-    :`Belum ada survei untuk jenis ${selectedType}.`;
+    ?`Menampilkan ${selectedLabel} (${surveys.length} survei). Jawaban lama berbentuk teks tidak masuk perhitungan IKM.`
+    :`Belum ada data untuk ${selectedLabel}.`;
   renderIkmElements(scored);
   renderIkmTrend(scored);
   renderSurveyorResults(responses);
@@ -366,9 +368,11 @@ function renderResponseManagement(responses){
   const body=$("response-management-list");body.replaceChildren();
   show($("response-management-empty"),!responses.length);
   const profiles=new Map(dashboardProfiles.map(profile=>[profile.id,profile]));
+  const surveyTitles=new Map(adminSurveys.map(survey=>[survey.id,survey.title]));
   const ordered=[...responses].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
   for(const response of ordered){
     const row=document.createElement("tr");
+    const survey=document.createElement("td");survey.textContent=surveyTitles.get(response.survey_id)||"Survei tidak tersedia";
     const respondent=document.createElement("td");respondent.textContent=response.respondent_name||"Nama belum tercatat";
     const address=document.createElement("td");address.textContent=response.respondent_address||"Alamat belum tercatat";
     const surveyor=document.createElement("td");surveyor.textContent=profiles.get(response.surveyor_id)?.display_name||response.surveyor_id;
@@ -377,7 +381,7 @@ function renderResponseManagement(responses){
     const actions=document.createElement("td");
     const deleteButton=document.createElement("button");deleteButton.type="button";deleteButton.className="danger";deleteButton.textContent="Hapus permanen";
     deleteButton.addEventListener("click",()=>deleteSurveyResponse(response.id,deleteButton));
-    actions.append(deleteButton);row.append(respondent,address,surveyor,submitted,score,actions);body.append(row);
+    actions.append(deleteButton);row.append(survey,respondent,address,surveyor,submitted,score,actions);body.append(row);
   }
 }
 async function deleteSurveyResponse(responseId,button){
@@ -480,9 +484,9 @@ async function loadSurveyorDashboard(surveys){
  $("dashboard-print").addEventListener("click",()=>{
    if(currentProfile?.role!=="admin"){message("Hanya admin yang dapat mencetak laporan.",true);return;}
    const selectedType=$("dashboard-survey-filter").value;
-   const surveyCount=adminSurveys.filter(survey=>survey.title===selectedType).length;
+   const surveys=selectedType?adminSurveys.filter(survey=>survey.title===selectedType):adminSurveys;
    const printedAt=new Intl.DateTimeFormat("id-ID",{dateStyle:"long",timeStyle:"short"}).format(new Date());
-   $("dashboard-print-meta").textContent=`Jenis survei: ${selectedType} (${surveyCount} survei) • Dicetak: ${printedAt}`;
+   $("dashboard-print-meta").textContent=`${selectedType||"Semua survei"} (${surveys.length} survei) • Dicetak: ${printedAt}`;
    window.print();
  });
 async function loadSurveyorSurveys(){
