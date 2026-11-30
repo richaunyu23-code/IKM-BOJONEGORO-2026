@@ -222,13 +222,13 @@ async function loadAdminDashboard(){
   const refresh=$("dashboard-refresh"), status=$("dashboard-status");
   refresh.disabled=true;status.textContent="Memuat data dashboard...";
   try{
-    dashboardResponses=await fetchAllRows("survey_responses","id,survey_id,surveyor_id,answers,created_at");
+    dashboardResponses=await fetchAllRows("survey_responses","id,survey_id,surveyor_id,respondent_name,respondent_address,answers,created_at");
     dashboardProfiles=await fetchAllRows("profiles","id,display_name,role,created_at");
-    await renderAdminDashboard();
+    await renderAdminDashboard();     return true;
   }catch(error){
     const detail=error.message||"Kesalahan tidak diketahui.";
     status.textContent="Dashboard gagal dimuat: "+detail;
-    message("Dashboard gagal dimuat: "+detail,true);
+    message("Dashboard gagal dimuat: "+detail,true);     return false;
   }finally{refresh.disabled=false;}
 }
 async function renderAdminDashboard(){
@@ -245,7 +245,7 @@ async function renderAdminDashboard(){
   $("dashboard-status").textContent=survey?`Menampilkan survei: ${survey.title}. Jawaban lama berbentuk teks tidak masuk perhitungan IKM.`:"Buat survei untuk mulai melihat hasil.";
   renderIkmElements(scored);
   renderIkmTrend(scored);
-  renderSurveyorResults(responses);
+  renderSurveyorResults(responses);   renderResponseManagement(responses);
   await renderResponsePhotos(responses.map(item=>item.id),"dashboard-photos","photos-empty","dashboard-photo-count",24);
 }
 function renderIkmElements(scored){
@@ -312,6 +312,58 @@ function renderSurveyorResults(responses){
     row.append(name,count,valid,average);body.append(row);
   }
 }
+function renderResponseManagement(responses){
+  const body=$("response-management-list");body.replaceChildren();
+  show($("response-management-empty"),!responses.length);
+  const profiles=new Map(dashboardProfiles.map(profile=>[profile.id,profile]));
+  const ordered=[...responses].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  for(const response of ordered){
+    const row=document.createElement("tr");
+    const respondent=document.createElement("td");respondent.textContent=response.respondent_name||"Nama belum tercatat";
+    const address=document.createElement("td");address.textContent=response.respondent_address||"Alamat belum tercatat";
+    const surveyor=document.createElement("td");surveyor.textContent=profiles.get(response.surveyor_id)?.display_name||response.surveyor_id;
+    const submitted=document.createElement("td");submitted.textContent=new Date(response.created_at).toLocaleString("id-ID");
+    const score=document.createElement("td");const ikm=calculateIkm(response.answers);score.textContent=ikm===null?"Belum dihitung":ikm.toFixed(2);
+    const actions=document.createElement("td");
+    const deleteButton=document.createElement("button");deleteButton.type="button";deleteButton.className="danger";deleteButton.textContent="Hapus permanen";
+    deleteButton.addEventListener("click",()=>deleteSurveyResponse(response.id,deleteButton));
+    actions.append(deleteButton);row.append(respondent,address,surveyor,submitted,score,actions);body.append(row);
+  }
+}
+async function deleteSurveyResponse(responseId,button){
+  if(currentProfile?.role!=="admin"){message("Hanya admin yang dapat menghapus kiriman.",true);return;}
+  const response=dashboardResponses.find(item=>item.id===responseId);
+  if(!response){message("Kiriman tidak ditemukan. Muat ulang dashboard sebelum mencoba lagi.",true);return;}
+  const respondentName=response.respondent_name||"responden tanpa nama";
+  if(!confirm("Hapus permanen kiriman "+respondentName+"? Jawaban, nama, alamat, dan seluruh foto dokumentasi terkait akan dihapus dan tidak dapat dipulihkan."))return;
+  button.disabled=true;message("Menghapus kiriman dan foto dokumentasi...");
+  let removedPhotoCount=0;
+  try{
+    const {data:documents,error:documentsError}=await supabaseClient.from("survey_documentations").select("file_path").eq("survey_response_id",responseId);
+    if(documentsError)throw new Error("Dokumentasi kiriman gagal diperiksa: "+documentsError.message);
+    const filePaths=(documents||[]).map(document=>document.file_path);
+    if(filePaths.length){
+      const {error:storageError}=await supabaseClient.storage.from("ikm-documentation").remove(filePaths);
+      if(storageError)throw new Error("Foto dokumentasi gagal dihapus; kiriman belum dihapus: "+storageError.message);
+      removedPhotoCount=filePaths.length;
+    }
+    const {data:deletedResponse,error:deleteError}=await supabaseClient.from("survey_responses").delete().eq("id",responseId).select("id").maybeSingle();
+    if(deleteError){
+      const detail=removedPhotoCount?"Foto dokumentasi telah dihapus, tetapi kiriman belum berhasil dihapus. ":"";
+      throw new Error(detail+deleteError.message);
+    }
+    if(!deletedResponse){
+      const detail=removedPhotoCount?"Foto dokumentasi telah dihapus, tetapi kiriman tidak ditemukan. ":"";
+      throw new Error(detail+"Kiriman tidak dapat dihapus.");
+    }
+    if(!await loadAdminDashboard()){
+      message("Kiriman berhasil dihapus, tetapi dashboard gagal dimuat ulang. Klik Muat ulang.",true);return;
+    }
+    message("Kiriman "+respondentName+" berhasil dihapus permanen bersama "+removedPhotoCount+" foto.");
+  }catch(error){
+    message("Penghapusan gagal: "+(error.message||"Kesalahan tidak diketahui."),true);
+  }finally{button.disabled=false;}
+}
 async function renderResponsePhotos(responseIds,containerId,emptyId,countId,photoLimit){
   const container=$(containerId),empty=$(emptyId);container.replaceChildren();
   const ids=[...new Set(responseIds)];
@@ -373,7 +425,7 @@ async function loadSurveyorDashboard(surveys){
  $("dashboard-survey-filter").addEventListener("change",()=>renderAdminDashboard().catch(error=>{
    const detail=error.message||"Kesalahan tidak diketahui.";
    $("dashboard-status").textContent="Dashboard gagal dimuat: "+detail;
-   message("Dashboard gagal dimuat: "+detail,true);
+   message("Dashboard gagal dimuat: "+detail,true);     return false;
  }));
  $("dashboard-print").addEventListener("click",()=>{
    if(currentProfile?.role!=="admin"){message("Hanya admin yang dapat mencetak laporan.",true);return;}
