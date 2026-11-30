@@ -33,6 +33,22 @@
 @media(max-width:600px){.welcome-banner{grid-template-columns:minmax(0,1fr) 82px;gap:8px;min-height:150px;padding:18px}.welcome-eyebrow{font-size:.62rem;letter-spacing:.09em}.welcome-message{font-size:.87rem}.welcome-visual{width:82px}.welcome-seal{width:58px;height:58px;border-radius:18px}.welcome-seal strong{font-size:1.25rem}.welcome-seal small{font-size:.4rem}}
 @media(prefers-reduced-motion:reduce){.welcome-enter .welcome-content,.welcome-enter .welcome-visual,.welcome-visual,.welcome-orbit{animation:none!important}}
 
+.login-welcome{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 170px;align-items:center;gap:12px;overflow:hidden;min-height:180px;margin:0 0 22px;padding:20px 24px;border-radius:12px;color:#fff;background:linear-gradient(115deg,#103b70 0%,#1458a6 62%,#2477b8 100%);animation:login-welcome-in .75s cubic-bezier(.2,.8,.2,1) both}
+.login-welcome:after{position:absolute;right:110px;bottom:-90px;width:240px;height:180px;border-radius:50%;background:#ffffff12;content:"";pointer-events:none}
+.login-welcome-copy{position:relative;z-index:1}
+.login-welcome-kicker{margin:0 0 7px;color:#c5ddfa;font-size:.7rem;font-weight:700;letter-spacing:.13em}
+.login-welcome h2{margin:0 0 7px;color:#fff;font-size:clamp(1.7rem,4vw,2.25rem);line-height:1.1}
+.login-welcome-copy>p:last-child{max-width:430px;margin:0;color:#e5f0ff}
+.login-welcome-art{position:relative;z-index:1;width:170px;justify-self:center}
+.login-character{display:block;width:100%;height:auto;overflow:visible}
+.login-character-float{transform-box:fill-box;transform-origin:center;animation:login-character-float 4s ease-in-out infinite}
+.login-wave-arm{transform-box:view-box;transform-origin:153px 119px;animation:login-character-wave 2.8s ease-in-out .5s infinite}
+@keyframes login-welcome-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes login-character-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes login-character-wave{0%,65%,100%{transform:rotate(0)}73%,87%{transform:rotate(-9deg)}80%,94%{transform:rotate(7deg)}}
+@media(max-width:600px){.login-welcome{grid-template-columns:minmax(0,1fr) 100px;gap:4px;min-height:140px;padding:16px}.login-welcome-kicker{font-size:.58rem;letter-spacing:.08em}.login-welcome-copy>p:last-child{font-size:.85rem}.login-welcome-art{width:100px}}
+@media(prefers-reduced-motion:reduce){.login-welcome,.login-character-float,.login-wave-arm{animation:none!important}}
+
 .print-only{display:none}
 @page{size:A4 portrait;margin:14mm}
 @media print{
