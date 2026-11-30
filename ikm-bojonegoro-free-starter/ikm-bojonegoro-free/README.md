@@ -52,3 +52,7 @@ Kemudian buka `http://localhost:8080`.
 - Ini starter/demo, bukan sistem IKM production lengkap. Tambahkan versi instrumen, penugasan, ekspor laporan, backup, dan audit log sebelum digunakan secara resmi.
 - 400–600 jawaban teks/JSON relatif ringan untuk PostgreSQL. Foto disimpan terpisah di Supabase Storage; ukuran tiap foto dikompres maksimal 1 MB, tetapi total kapasitas tetap bergantung pada jumlah foto dan kuota paket.
 - Supabase Free memiliki batas dan proyek dapat pause saat tidak aktif; periksa harga dan limit terkini di https://supabase.com/pricing.
+
+Untuk project Supabase yang sudah berjalan, jalankan `survey_response_deletion.sql` sebelum memakai fitur penghapusan. Skrip ini menambahkan kebijakan RLS admin-only dan tidak menghapus data.
+
+Pada dashboard admin, daftar kiriman per survei memungkinkan penghapusan permanen satu kiriman yang tidak sesuai SOP, termasuk nama, alamat, jawaban, dan foto terkait. Penghapusan hanya untuk admin, meminta konfirmasi, dan tidak dapat dipulihkan.
