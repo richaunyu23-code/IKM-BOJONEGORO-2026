@@ -81,5 +81,15 @@
   .photo-card img{height:28mm;object-fit:contain}
   .element-score{grid-template-columns:1fr 2fr 38px;gap:2mm;margin:2mm 0}
   .element-score progress{height:8px}
+  .multistakeholder-print-response{border:1px solid #94a3b8;border-radius:2mm;margin:3mm 0;padding:3mm;break-inside:auto}
+  .multistakeholder-print-response h4{margin:0 0 2mm;font-size:11pt}
+  .multistakeholder-print-response h5{margin:3mm 0 1mm;font-size:10pt}
+  .multistakeholder-print-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm 5mm;margin:0}
+  .multistakeholder-print-details>div{break-inside:avoid}
+  .multistakeholder-print-details dt{font-weight:700}
+  .multistakeholder-print-details dd{margin:0}
+  .multistakeholder-print-essays{margin:0;padding-left:6mm}
+  .multistakeholder-print-question{margin:2mm 0;break-inside:avoid}
+  .multistakeholder-print-essay-answer{margin:1mm 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
   a{color:#111;text-decoration:none}
 }
